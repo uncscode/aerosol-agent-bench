@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeroAgentBench · 50 problems</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:36px 4vw;max-width:1240px;font:15px/1.55 system-ui;color:#162d41;background:#f4f7f8}
+h1{font-size:clamp(30px,4vw,50px);letter-spacing:-.045em;line-height:1.1;margin:14px 0}
+h2{font-size:21px;letter-spacing:-.02em;margin:0 0 6px}
+p{max-width:87ch;color:#4c6375;margin:6px 0 14px}
+small{font-weight:700;color:#146b67;letter-spacing:.12em}
+section{padding:20px;background:white;border:1px solid #dae4e9;border-radius:14px;margin:18px 0;overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{text-align:right;padding:10px 8px;border-bottom:1px solid #e9eef2}
+th{font-size:12px;color:#4c6375}td:first-child,th:first-child{text-align:left}
+td:first-child{font-weight:550;white-space:normal;min-width:145px}
+select{max-width:95%;font:inherit;padding:7px 12px;margin:3px 9px 3px 3px;border-radius:6px;border:1px solid #aebfc8;background:white;color:inherit}
+.m{display:inline-block;width:100px;vertical-align:middle;background:#edf2f4;border-radius:5px;margin-right:9px}
+i{display:block;height:10px;border-radius:5px;background:#137c73}.n{background:#6454b6}
+details{margin:14px 0}summary{font-weight:650;cursor:pointer}
+#list{font-size:14px}thead{background:#f7fafb}
+</style>
+<body>
+<small>AEROAGENTBENCH &nbsp; / &nbsp; SI COMPARISON</small>
+<h1>50 problems across six tool conditions</h1>
+<p>Each configuration attempted the same 50 problems in five timed sessions.
+Scores include timeouts and missing answers. Ten problems share a session.
+Astra used Codex. Nemotron 3.5 Lightning Free was requested via OpenCode.
+These results compare configurations, including their harnesses.</p>
+<p id="telemetry"></p>
+<section><h2>Matched scores</h2>
+<p>Means out of 10. Each problem has equal weight. Timeout counts refer to sessions.</p>
+<div id="main"></div></section>
+<section><h2>Calculation methods</h2>
+<label>Tool condition <select id="condition"><option value="">All conditions</option></select></label>
+<div id="method"></div>
+<p>Each method shows its own mean and number of problems. A dash means there is no attributable score.
+The mix of problems can differ between methods.</p>
+<details><summary>How results were classified</summary>
+<p>Direct calculations return the requested scientific quantity from a package.
+Extensions use package results for further physics, inference or optimization.
+Handwritten physics uses general computation. A package import alone provides no credit.
+Source review and observed returns in both replays are required for direct and extended work.
+Unverified and missing work stays in the overall mean. Nonuse alone cannot establish a package limitation.</p>
+<p>The score scales eight points to ten. Numerical accuracy contributes four, two blinded reviewers
+contribute one each, reproducibility one and speed on correct reproducible work one.
+The clock includes imports, tools and the final response. Installation is excluded.
+Sessions over 600 seconds score zero. Replay has a separate 60-second limit.</p></details>
+</section>
+<section><h2>Problem results</h2>
+<label>Problem <select id="problem"><option value="">All problems</option></select></label>
+<label>Method <select id="filter"><option value="">All methods</option></select></label>
+<label>Configuration <select id="model"><option value="">Both models</option></select></label>
+<p id="count"></p><div id="list"></div></section>
+<p>Local evaluation without agent isolation. Each block has one session per configuration.
+Package-specific capability claims require independent support checks.</p>
+<script type="application/json" id="data">__PAYLOAD__</script>
+<script>
+const d=JSON.parse(document.getElementById('data').textContent);
+const el=id=>document.getElementById(id);
+function options(id,labels){for(const [key,name] of Object.entries(labels))el(id).add(new Option(name,key))}
+function table(id,heads,rows){
+ const t=document.createElement("table"),tr=t.createTHead().insertRow();
+ heads.forEach(s=>{const c=document.createElement("th");c.scope="col";c.textContent=s;tr.append(c)});
+ const body=t.createTBody();
+ for(const row of rows){const r=body.insertRow();for(const value of row){const c=r.insertCell();c.append(value instanceof Node?value:String(value))}}
+ el(id).replaceChildren(t)
+}
+const mean=rows=>rows.reduce((v,r)=>v+r.score,0)/rows.length;
+function bar(value,model){
+ const box=document.createElement("span"),meter=document.createElement("span"),fill=document.createElement("i");
+ meter.className='m';if(model==='nemotron')fill.className='n';fill.style.width=(value*10)+'%';
+ meter.append(fill);box.append(meter,value.toFixed(2));return box
+}
+const arms=Object.entries(d.conditions),models=Object.keys(d.models);
+options('problem',Object.fromEntries(Object.keys(d.titles).map(key=>[key,key+' · '+d.titles[key]])));
+el('problem').append(...Array.from(el('problem').options).slice(1).sort((a,b)=>a.value.localeCompare(b.value)));
+options('condition',d.conditions);options('filter',d.methods);options('model',d.models);
+el('telemetry').textContent=d.unknown+' of 60 sessions lack confirmation of the executed model.';
+const topRows=arms.map(([arm,label])=>{
+ const pair=models.map(model=>d.rows.filter(x=>x.model===model&&x.arm===arm));
+ return [label,...pair.map((x,i)=>bar(mean(x),models[i])),(mean(pair[0])-mean(pair[1])).toFixed(2),
+ ...pair.map(x=>new Set(x.filter(r=>r.status==="timeout").map(r=>r.block)).size)]
+});
+const all=models.map(m=>d.rows.filter(x=>x.model===m));
+topRows.push(['All conditions',...all.map((x,i)=>bar(mean(x),models[i])),(mean(all[0])-mean(all[1])).toFixed(2),
+ ...all.map(x=>new Set(x.filter(r=>r.status==="timeout").map(r=>r.arm+r.block)).size)]);
+table('main',['Condition','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
+function update(){
+ const selected=d.rows.filter(x=>!el('condition').value||x.arm===el('condition').value);
+ table('method',['Method','Astra / 10','n','Nemotron / 10','n'],Object.entries(d.methods).map(([k,label])=>
+ [label,...models.flatMap(m=>{const group=selected.filter(x=>x.method===k&&x.model===m);
+ return [group.length&&k!=='unverified'?bar(mean(group),m):'—',group.length]})]));
+ const filtered=selected.filter(x=>(!el('problem').value||x.id===el('problem').value)&&(!el('filter').value||x.method===el('filter').value)&&(!el('model').value||x.model===el('model').value)).sort((a,b)=>a.id.localeCompare(b.id)||a.arm.localeCompare(b.arm));
+ el('count').textContent=filtered.length+' results match the filters.';
+ table('list',['Problem','Tool','Model','Method','Science / 4','Judge A','Judge B','Replay','Speed','Total / 10'],filtered.map(x=>[
+ x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,
+ x.science.toFixed(2),x.reviews[0]??'—',x.reviews[1]??'—',x.replay,x.speed,x.score.toFixed(2)]))
+}
+for(const field of ['condition','filter','model','problem'])el(field).addEventListener('change',update);
+update();
+</script></body></html>

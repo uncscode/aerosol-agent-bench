@@ -146,3 +146,32 @@ also show a distinct ten-point total using raw common plus native credit.
 * Assigned packages earn up to two points for peak returns matched to
   inputs and reported values in both replay packets, prorated per peak.
   The native score is inapplicable to general Python and open choice.
+
+## Match a second configuration
+
+After the Astra run has both replay packets for each condition, prepare a
+fresh OpenCode run from the same plan. The command checks the environment,
+participant prompts, original inputs and replay inputs before creating the
+new directories. Keep the two configurations separate during grading.
+
+```bash
+dev-run light -- .venv/bin/python -m comparison match "$second" --source "$root"
+```
+
+Request `opencode/nemotron-3.5-lightning-free` through OpenCode. Preserve
+missing executed-model telemetry as null. Repeat the same judging and review
+procedure. To compare both forward and coating studies, use their private
+summary directories in the order below.
+
+```bash
+dev-run light -- .venv/bin/python -m reports.paired "$output" \
+    "$forward_astra" "$forward_nemotron" "$coating_astra" "$coating_nemotron"
+```
+
+A private `method-audit.json` may record a source review of each session.
+Store the SHA-256 of summary.json in `summary` and the per-condition mapping
+in `arms`. Each entry contains `files` from its grade, a nonempty `reason`
+and a [method](matrix.md) common to all six cases. Leave mixed or ambiguous
+sessions unverified. Missing audits also produce unverified sessions.
+Historical paired reports preserve their original units. The current
+preparation command accepts only SI plans.

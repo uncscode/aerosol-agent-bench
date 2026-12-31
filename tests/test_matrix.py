@@ -101,3 +101,96 @@ def test_missing_and_invalid_answers():
     assert session.accuracy({"x": True, "y": 2}, {"x": 1, "y": 2}) == 0.5
     assert not session.complete({"x": float("nan")}, {"x": 1})
     assert session.accuracy([], {"x": 1}) == 0
+
+
+def test_method_audit_requires_replay_and_excludes_unverified_credits():
+    from problems.methods import categories, classify
+
+    row = {"review": True, "calls": []}
+    assert classify(row, ["hand", "SciPy only"]) == "hand"
+    for method in ("direct", "extension"):
+        with pytest.raises(ValueError, match="native returns"):
+            classify(row, [method, "Self-report"])
+        assert (
+            classify({**row, "calls": ["package.kernel"]}, [method, "Verified flow"])
+            == method
+        )
+    assert classify({"review": False}, None) == "unverified"
+    result = categories(
+        [{"method": "hand", "score": 4}, {"method": "extension", "score": 8}]
+    )
+    assert result["hand"] == {"n": 1, "score": 4}
+    assert result["direct"] == {"n": 0, "score": None}
+
+
+def test_si_units_in_every_public_packet():
+    for key in catalog.IDS:
+        item, _ = catalog.assignment(key, 123)
+        assert not re.search(
+            r"_um|_nm|_cm3|_pct|_ppb|µm|µg|cm⁻|cm³|\bnm\b|\bppb\b|\bpercent\b|\bper mil\b|_mg_|_g_|\bfg\b|°C",
+            str(item),
+            re.IGNORECASE,
+        )
+
+
+def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
+    from reports.matrix import render
+
+    root = tmp_path / "matrix"
+    monkeypatch.setattr(session, "qualify", lambda: None)
+    monkeypatch.setattr(session, "fingerprints", dict)
+    session.prepare(root, 456)
+    runs = session.plan(root)
+
+    def record(name, model):
+        write_json(
+            root / f"{name}.json",
+            {
+                "thread": name,
+                "provider": "codex-t3" if model == "astra" else "opencode",
+                "model": TARGETS[model],
+                "executedModel": None,
+                "elapsed_s": 90,
+                "startedAt": "2026-01-01T00:00:00Z",
+                "completedAt": "2026-01-01T00:01:30Z",
+                "outcome": "completed",
+            },
+        )
+
+    def replay(path, folder, data):
+        run = runs[folder.name]
+        return catalog.packet(run, int(path.name))[1], {"imports": [], "calls": {}}
+
+    monkeypatch.setattr(session, "replay", replay)
+    for name, run in runs.items():
+        folder = root / name
+        record(name, run["model"])
+        write_json(folder / "results.json", catalog.packet(run, 0)[1])
+        write_json(
+            folder / "report.json", {k: "secret report" for k in run["problems"]}
+        )
+        (folder / "solution.py").write_text("pass")
+        session.grade(root, name)
+        write_json(
+            root / "grades" / name / "methods.json",
+            {k: ["hand", "public example"] for k in run["problems"]},
+        )
+    for block in "12345":
+        session.blind(root, block)
+        papers = read_json(root / f"review-{block}" / "papers.json")
+        assert len(papers) == 120
+        for j in "ab":
+            panel = f"panel-{block}-{j}"
+            record(panel, "astra")
+            write_json(
+                root / panel / "ratings.json", {p: [1, "complete"] for p in papers}
+            )
+    records = session.summary(root)
+    assert len(records) == 600 and all(r["score"] == 10 for r in records)
+    html = render(records)
+    assert "secret report" not in html and "Handwritten physics" in html
+    with pytest.raises(ValueError):
+        render(records[:-1])
+    (root / "grades" / "astra-open-1" / "methods.json").write_text("{}")
+    with pytest.raises(ValueError, match="Changed grades"):
+        session.summary(root)

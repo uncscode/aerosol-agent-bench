@@ -5,8 +5,33 @@ from pathlib import Path
 from statistics import mean
 
 from aeroagentbench.evaluation import ROOT, digest, read_json
-from comparison.pilot import ARMS, IDS, PACKAGES
+from comparison.pilot import ARMS, IDS, PACKAGES, SCHEMA
+from problems.methods import LABELS
 from studies import MODELS
+
+
+def method_audit(root, arm, run):
+    path = root / "method-audit.json"
+    if not path.exists():
+        return "unverified"
+    audit = read_json(path)
+    entry = audit["arms"][arm]
+    grade = read_json(root / "grades" / arm / "grade.json")
+    if (
+        audit["summary"] != digest(root / "summary.json")
+        or grade["files"] != entry["files"]
+        or not entry["reason"].strip()
+        or any(digest(root / arm / k) != v for k, v in entry["files"].items())
+    ):
+        raise ValueError("Changed method evidence")
+    method = entry["method"]
+    if method not in LABELS or (run["status"] != "scored" and method != "unverified"):
+        raise ValueError("Invalid method classification")
+    if method in ("extension", "direct") and (
+        not run["used"] or not all(c["reproducibility"] for c in run["cases"])
+    ):
+        raise ValueError("Missing package or replay evidence")
+    return method
 
 
 def paired(source, comparison):
@@ -19,6 +44,12 @@ def paired(source, comparison):
         or other.get("paired_plan") != new["paired_plan"]
         or plan["seeds"] != other["seeds"]
         or plan.get("level") != other["level"]
+        or old.get("level") != plan.get("level")
+        or new.get("level") != other["level"]
+        or plan.get("schema") not in (None, SCHEMA)
+        or any(rec.get("schema") != plan.get("schema") for rec in (other, old, new))
+        or plan.get("model", "astra") != "astra"
+        or other.get("model") != "nemotron"
         or new["model"] != MODELS["nemotron"]
         or old.get("model", "Astra") != "Astra"
     ):
@@ -30,13 +61,17 @@ def paired(source, comparison):
             if [c["id"] for c in r["cases"]] != list(IDS):
                 raise ValueError("Missing studies")
     rows = []
-    for name in ARMS.values():
+    for arm, name in ARMS.items():
         pair = []
         for record in (old, new):
             run = next(r for r in record["runs"] if r["condition"] == name)
             cases = run["cases"]
             pair.append(
                 {
+                    "schema": plan.get("schema"),
+                    "method": method_audit(
+                        source if record is old else comparison, arm, run
+                    ),
                     "scaled": mean(c["common"] for c in cases) * 1.25,
                     "science": mean(c["science"] for c in cases),
                     "status": run["status"],
@@ -53,7 +88,16 @@ def paired(source, comparison):
 
 
 def render(groups):
-    html = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    schemas = {item[1]["schema"] for _, rows in groups for item in rows}
+    if len(schemas) != 1:
+        raise ValueError("Use the same units across paired studies")
+    units = (
+        "All packets use SI units and dimensionless fractions."
+        if SCHEMA in schemas
+        else "These historical packets retain their original nm, percent and cm⁻³ units."
+    )
+    html = (
+        """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AeroAgentBench | Matched package runs</title>
 <style>body{font:16px/1.5 system-ui;color:#132f40;background:#f3f6f9;max-width:1060px;margin:3vw auto;padding:0 3vw}
 h1{line-height:1.2}h2{margin-bottom:6px}p{max-width:80ch;color:#405b70}
@@ -67,7 +111,10 @@ summary{cursor:pointer;font-weight:600;margin-top:18px}b{color:#18655d}</style>
 The same eight points are scaled to ten. Native execution is listed separately.
 Astra ran on Codex. OpenCode was asked for Nemotron 3.5 Lightning Free.
 An unreported route cannot establish the executed model. Harnesses differ.
-No package installation time is charged.</p>"""
+No package installation time is charged. """
+        + units
+        + "</p>"
+    )
     for title, rows in groups:
         html += f"<section><h2>{escape(title)}</h2><p>Mean across conditions · Astra <b>{mean(r[1]['scaled'] for r in rows):.2f}</b> · Nemotron <b>{mean(r[2]['scaled'] for r in rows):.2f}</b></p>"
         html += "<table><tr><th>Condition</th><th>Astra / 10</th><th>Nemotron / 10</th><th>Gap (A − N)</th><th>Astra time</th><th>Nemotron time</th></tr>"
@@ -87,10 +134,24 @@ No package installation time is charged.</p>"""
                 native = "N/A" if r["native"] is None else f"{r['native']:.2f}"
                 detail += f"<tr><td>{escape(name)}</td><td>{label}</td><td>{escape(r['status'])}</td><td>{r['science']:.2f}</td><td>{r['replay']}</td><td>{native}</td><td>{seconds(r['first'])}</td></tr>"
             html += f"""<td>{a["scaled"] - b["scaled"]:+.2f}</td><td>{seconds(a["elapsed"])}</td><td>{seconds(b["elapsed"])}</td></tr>"""
-        html += "</table>" + detail + "</table></details></section>"
+        html += "</table>" + detail + "</table></details>"
+        html += "<h3>Score by calculation method</h3><table><tr><th>Method</th><th>Astra / 10</th><th>Sessions</th><th>Nemotron / 10</th><th>Sessions</th></tr>"
+        for method, label in LABELS.items():
+            html += f"<tr><td>{label}</td>"
+            for i in (1, 2):
+                scores = [r[i]["scaled"] for r in rows if r[i]["method"] == method]
+                value = (
+                    f"{mean(scores):.2f}" if scores and method != "unverified" else "—"
+                )
+                html += f"<td>{value}</td><td>{len(scores)}</td>"
+            html += "</tr>"
+        html += "</table></section>"
     return (
         html
-        + """<p>Failures and timeouts stay in the denominator. A missing timestamp is shown as a dash.
+        + """<p>Methods were classified after source and replay review. Direct calls return the requested peaks.
+    Extensions add fitting or optimization to package calculations. Handwritten solutions implement
+    the physics independently. These descriptive groups contain different problems or tools.
+    A dash means no attributable score.</p><p>Failures and timeouts stay in the denominator. A missing timestamp is shown as a dash.
     A scored submission can earn partial credit even when replay fails.
     Trusted local sessions use a shared environment without isolation. Each configuration had two independent Astra reviewers.</p></body></html>"""
     )
