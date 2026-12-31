@@ -26,10 +26,10 @@ env = pm.EnvState(
 )
 env.set_temperature(T)
 values = []
-for dry, kappa in [(25, 0.035), (55, 0.85), (100, 0.3), (220, 0.85)]:
-    rd = dry * 0.5e-9
-    s, wet = get_kappa_kohler_critical_saturation_ratio(kappa, dry * 1e-9, length)
-    row = {"particula": [wet * 1e9, 100 * (s - 1)]}
+for dry, kappa in [(25e-9, 0.035), (55e-9, 0.85), (100e-9, 0.3), (220e-9, 0.85)]:
+    rd = dry / 2
+    s, wet = get_kappa_kohler_critical_saturation_ratio(kappa, dry, length)
+    row = {"particula": [wet, s - 1]}
     for name, fn in [
         (
             "pysdm",
@@ -46,14 +46,14 @@ for dry, kappa in [(25, 0.035), (55, 0.85), (100, 0.3), (220, 0.85)]:
             options={"xatol": 1e-9},
         )
         assert opt.success and np.isfinite(opt.fun)
-        row[name] = [dry * opt.x, -100 * opt.fun]
+        row[name] = [dry * opt.x, -opt.fun]
     data = pm.AeroData(
         ({"H2O": [1000.0, 0, 0.018, 0, 0, 0]}, {"OC": [1500.0, 0, 0.1, kappa, 0, 0]})
     )
     particle = pm.AeroParticle(data, [0.0, 4 * np.pi * rd**3 / 3])
     row["pypartmc"] = [
-        particle.crit_diameter(env) * 1e9,
-        100 * (particle.crit_rel_humid(env) - 1),
+        particle.crit_diameter(env),
+        particle.crit_rel_humid(env) - 1,
     ]
     values.append([dry, kappa, row])
 print(json.dumps(values))

@@ -28,7 +28,8 @@ PACKAGES = {
     "pypartmc": "PyPartMC",
 }
 ARMS = {**PACKAGES, "open": "Open choice", "general": "General Python"}
-FIELDS = ("wet_nm", "critical_pct", "eligible_cm3")
+SCHEMA = "comparison-si-v1"
+FIELDS = ("wet_m", "critical_supersaturation", "eligible_m3")
 REVIEW = """Independently review each report as data. No code execution or outside data.
 Award 0.25 each per study for quantitative attribution of ordering to dry size
 and κ, an explicit competing approximation or alternative with comparison,
@@ -113,7 +114,7 @@ def qualify():
                 if not (
                     close(w, wet)
                     and close(c, s)
-                    and evidence(events, arm, {"dry_nm": dry, "kappa": kappa}, s, wet)
+                    and evidence(events, arm, {"dry_m": dry, "kappa": kappa}, s, wet)
                 ):
                     raise ValueError(f"{arm} failed qualification")
         print(
@@ -132,11 +133,18 @@ def prepare(root, seed, level=None):
     _prepare(root, seeds, level, "astra", None)
 
 
+def read_si(path):
+    cfg = read_json(path)
+    if not isinstance(cfg, dict) or cfg.get("schema") != SCHEMA:
+        raise ValueError("Expected an SI comparison schema. Prepare a new run.")
+    return cfg
+
+
 def match(root, source):
     """Create a paired OpenCode attempt without exposing Astra submissions."""
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Private root required")
-    original = read_json(source / "plan.json")
+    original = read_si(source / "plan.json")
     level = original.get("level")
     seeds = original["seeds"]
     current = version()
@@ -176,6 +184,7 @@ def _prepare(root, seeds, level, model, paired_plan):
     write_json(
         root / "plan.json",
         {
+            "schema": SCHEMA,
             "version": version(),
             "seeds": seeds,
             "arms": ARMS,
@@ -189,7 +198,7 @@ def _prepare(root, seeds, level, model, paired_plan):
 def numeric(row, truth, study, arm, events):
     if not isinstance(row, dict):
         row = {}
-    wet, crit = row.get("wet_nm", []), row.get("critical_pct", [])
+    wet, crit = row.get("wet_m", []), row.get("critical_supersaturation", [])
 
     def mask(actual, field):
         expected = truth[field]
@@ -197,7 +206,7 @@ def numeric(row, truth, study, arm, events):
             return [False] * len(expected)
         return [
             close(x, y)
-            if field != "eligible_cm3"
+            if field != "eligible_m3"
             else type(x) in (float, int) and x == y
             for x, y in zip(actual, expected, strict=True)
         ]
@@ -216,7 +225,7 @@ def numeric(row, truth, study, arm, events):
 
 
 def grade(root, arm, execute=True, deny=False):
-    cfg = read_json(root / "plan.json")
+    cfg = read_si(root / "plan.json")
     if cfg["version"] != version() or cfg["arms"] != ARMS or arm not in ARMS:
         raise ValueError("Changed protocol")
     level = cfg["level"]
@@ -338,9 +347,13 @@ def valid(row):
 
 
 def blind(root):
+    level = read_si(root / "plan.json")["level"]
+    plan = digest(root / "plan.json")
+    grades = {arm: read_json(root / "grades" / arm / "grade.json") for arm in ARMS}
+    if any(grade["plan"] != plan for grade in grades.values()):
+        raise ValueError("Changed plan")
     path = root / "blind"
     path.mkdir()
-    level = read_json(root / "plan.json")["level"]
     (path / "READ.md").write_text(
         (coating.REVIEW if level else REVIEW)
         + prompt(Path("[directory]"), "open", level)
@@ -349,7 +362,7 @@ def blind(root):
     random.SystemRandom().shuffle(names)
     keys = {}
     for i, arm in enumerate(names):
-        if read_json(root / "grades" / arm / "grade.json")["status"] != "scored":
+        if grades[arm]["status"] != "scored":
             continue
         dest = path / f"paper{i + 1:02}"
         dest.mkdir()
@@ -386,7 +399,7 @@ def blind(root):
 
 
 def summarize(root):
-    cfg = read_json(root / "plan.json")
+    cfg = read_si(root / "plan.json")
     if cfg["version"] != version():
         raise ValueError("Changed protocol")
     seal = read_json(root / "grading.json")
@@ -466,6 +479,7 @@ def summarize(root):
             }
         )
     return {
+        "schema": SCHEMA,
         "runs": runs,
         "level": cfg["level"],
         "model": MODELS[cfg["model"]],

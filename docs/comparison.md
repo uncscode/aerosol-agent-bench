@@ -34,6 +34,29 @@ The water molecular mass is 0.018 kg/mol and density is 1000 kg/m³.
 including the small, weakly hygroscopic end of the forward range and
 requires matching runtime evidence.
 
+## SI data contract
+
+Both pilots use metres for dry and wet diameters, m⁻³ for number
+concentrations, K for temperature and s for time. The constants use N m⁻¹
+for surface tension, kg m⁻³ for density, J mol⁻¹ K⁻¹ for the gas constant
+and kg mol⁻¹ for water molar mass. Every supersaturation is the
+dimensionless excess S − 1 above flat-water saturation. For example,
+a saturation ratio of 1.003 gives a supersaturation of 0.003.
+
+* Forward inputs contain `dry_m`, `kappa` and `number_m3` per bin and
+  `ambient_supersaturation` per study. Return `wet_m` and
+  `critical_supersaturation` in bin order and `eligible_m3` in ambient order.
+* Coating inputs give `dry_m`, `initial_supersaturation` and
+  `sample_supersaturation` in bin order. Return the fitted `core` and `coat`
+  κ values and arrays `thin_wet_m`, `thick_wet_m`, `thin_supersaturation`
+  and `thick_supersaturation`. Added volumes are fractions of core volume.
+
+The recorder stores package, dry diameter, κ, supersaturation and wet
+diameter in that order. PyPartMC supplies the last two in separate calls.
+Plans and summaries carry the schema `comparison-si-v1`. Prepare fresh
+runs for both models. Historical plans, packets and traces use a different
+contract and cannot be reused by changing the schema tag.
+
 ## Local procedure
 
 Keep the regular Python 3.12 environment from the [project setup](../README.md).
@@ -104,10 +127,10 @@ also show a distinct ten-point total using raw common plus native credit.
 
 * Science earns four points averaged across the original and fresh inputs.
   Forward credit weights wet diameters, thresholds and counts 1, 2 and 1.
-  Diameters and thresholds have 0.1% relative tolerance. Counts must match.
+  Diameters and thresholds have 0.001 relative tolerance. Counts must match.
   Inverse credit averages six peak forecasts. Both observables must agree
-  with the selected settings to 0.1%. Each forecast earns full credit within
-  a factor of 1.01 of the hidden threshold. Beyond that, credit decays
+  with the selected settings to 0.001 relative tolerance. Each forecast earns
+  full credit within a factor of 1.01 of the hidden threshold. Beyond that, credit decays
   exponentially with excess absolute log error on a scale of 0.02. Separately
   audit the joint maximum likelihood on both replays. This diagnostic uses
   the observations and has no effect on forecast points.
