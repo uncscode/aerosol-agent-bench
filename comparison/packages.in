@@ -1,0 +1,7 @@
+# Optional CPU comparison environment. Dedicated dependency overlay for all conditions.
+PySDM==3.2.0
+pyrcel==2.0.0
+PyPartMC==2.2.0
+numpy>=2.3
+numba>=0.63
+scipy==1.18.1
