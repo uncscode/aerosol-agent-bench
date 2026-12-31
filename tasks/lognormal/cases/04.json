@@ -1,6 +1,6 @@
 {
   "modes": [
-    {"number_cm3": 400, "dg_um": 0.15, "gsd": 1.2, "density_g_cm3": 1.5},
-    {"number_cm3": 400, "dg_nm": 150, "gsd": 2.1, "density_g_cm3": 1.5}
+    {"number_m3": 400000000, "dg_m": 1.5e-07, "gsd": 1.2, "density_kg_m3": 1500},
+    {"number_m3": 400000000, "dg_m": 1.5e-07, "gsd": 2.1, "density_kg_m3": 1500}
   ]
 }

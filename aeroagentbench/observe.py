@@ -24,8 +24,8 @@ def _snapshot(aerosol) -> dict:
         return {"error": "expected one non-partitioning gas"}
     return {
         "volume_m3": float(particles.volume.item()),
-        "number_cm3": float(particles.slot_concentration_density.item()) / 1e6,
-        "tracer_ug_m3": float(gas.concentration.item()) * 1e9,
+        "number_m3": float(particles.slot_concentration_density.item()),
+        "tracer_kg_m3": float(gas.concentration.item()),
         "mass_kg": float(particles.total_mass.item()),
     }
 
@@ -76,8 +76,8 @@ def _matches(value: object, expected: float, tolerance: float) -> bool:
 
 def check_native(case: dict, rows: list[dict], evidence: object) -> list[str]:
     """Compare an untrusted trace with the case and scientifically validated rows."""
-    flows = case["flows_l_min"]
-    times = case["times_min"]
+    flows = case["flows_m3_s"]
+    times = case["times_s"]
     if not isinstance(evidence, list) or len(evidence) != len(flows):
         return [f"expected {len(flows)} native Dilution.execute calls"]
 
@@ -87,8 +87,8 @@ def check_native(case: dict, rows: list[dict], evidence: object) -> list[str]:
         if not isinstance(call, dict) or "error" in call:
             errors.append(f"{label}: expected native Aerosol and DilutionStrategy")
             continue
-        duration = (times[i + 1] - times[i]) * 60
-        coefficient = flows[i] / case["chamber_l"] / 60
+        duration = times[i + 1] - times[i]
+        coefficient = flows[i] / case["chamber_m3"]
         if not _matches(call.get("time_step_s"), duration, 1e-10):
             errors.append(f"{label}: incorrect time_step_s")
         if not _matches(call.get("coefficient_per_s"), coefficient, 1e-10):
@@ -101,9 +101,9 @@ def check_native(case: dict, rows: list[dict], evidence: object) -> list[str]:
                     f"{label} {side}: expected one resolved slot and one inert gas"
                 )
                 continue
-            if not _matches(state.get("volume_m3"), case["sample_l"] / 1000, 1e-10):
+            if not _matches(state.get("volume_m3"), case["sample_m3"], 1e-10):
                 errors.append(f"{label} {side}: incorrect represented volume_m3")
-            for key in ("number_cm3", "tracer_ug_m3", "mass_kg"):
+            for key in ("number_m3", "tracer_kg_m3", "mass_kg"):
                 tolerance = 1e-10 if key == "mass_kg" else 1e-6
                 if not _matches(state.get(key), row[key], tolerance):
                     errors.append(f"{label} {side}: {key} disagrees with results")

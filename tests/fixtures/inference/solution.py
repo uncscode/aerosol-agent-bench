@@ -7,16 +7,16 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 case = json.loads(Path("case.json").read_text())
-observations = {"Initial": 1000}
+observations = {"Initial": 1}
 choices, pending = [], []
-previous = 1000
+previous = 1
 for process, quantity in [
     ("dilution", "tracer"),
     ("wall_loss", "mass"),
     ("coagulation", "number"),
 ]:
     pending.append(process)
-    value = case.get(quantity + "_per_mille")
+    value = case.get(quantity + "_fraction")
     if value is None:
         continue
     observations[quantity.title()] = value
@@ -42,6 +42,6 @@ Path("results.json").write_text(json.dumps(result, allow_nan=False))
 
 fig, ax = plt.subplots()
 ax.bar(list(observations), list(observations.values()))
-ax.set(xlabel="Concentration", ylabel="Retention (‰ of initial concentration)")
+ax.set(xlabel="Concentration", ylabel="Retention (fraction of initial concentration)")
 fig.savefig("figure.png")
 plt.close(fig)

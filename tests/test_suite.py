@@ -35,15 +35,23 @@ def test_reproducible_plan_covers_catalog(tmp_path, capsys):
     def ids(directory):
         return [r["id"] for r in read_json(directory / "plan.json")["runs"]]
 
-    assert len(catalog()) > 20
+    assert {
+        f"{family}-{i:02}"
+        for family in ("dilution", "lognormal", "inference")
+        for i in range(1, 9)
+    } <= catalog().keys()
     assert ids(root) == ids(other)
     assert len(set(ids(root))) == 2 * len(catalog())
     assert summary(root, capsys)["counts"] == {"pending": 2 * len(catalog())}
     assert suite(root, "judge") == 0
     assert not list(root.glob("*/judgment"))
     for task in catalog().values():
-        task.judge.validate_case(read_json(task.case))
-        task.judge.validate_case(read_json(task.directory / "replay.json"))
+        prompt = (root / f"{task.id}-r001" / "attempt" / "TASK.md").read_text()
+        for path in (task.case, task.directory / "replay.json"):
+            case = read_json(path)
+            task.judge.validate_case(case)
+            for fields in case.get("modes", [case]):
+                assert all(key in prompt for key in fields)
     with pytest.raises(SystemExit):
         suite(root, "prepare")
     with pytest.raises(SystemExit):
@@ -145,7 +153,7 @@ def test_complementary_replays():
         elif task.family == "lognormal":
             assert len(base["modes"]) != len(other["modes"])
         else:
-            assert base["times_min"] != other["times_min"]
+            assert base["times_s"] != other["times_s"]
 
 
 def test_metadata_and_environment_change(tmp_path, capsys, monkeypatch):

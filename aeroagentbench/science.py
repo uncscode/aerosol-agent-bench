@@ -5,7 +5,7 @@ import sys
 from decimal import Decimal
 from itertools import pairwise
 
-_TOLERANCE = {"number_cm3": 1e-6, "tracer_ug_m3": 1e-6, "mass_kg": 1e-10}
+_TOLERANCE = {"number_m3": 1e-6, "tracer_kg_m3": 1e-6, "mass_kg": 1e-10}
 
 
 def _finite(value: object) -> bool:
@@ -17,41 +17,44 @@ def validate_case(case: dict) -> None:
     """Reject invalid initial conditions and interval schedules."""
     if not isinstance(case, dict):
         raise ValueError("case must be an object")  # noqa: TRY004
-    for key in ("chamber_l", "sample_l", *_TOLERANCE):
+    initial = ("chamber_m3", "sample_m3", *_TOLERANCE)
+    if case.keys() - {*initial, "times_s", "flows_m3_s"}:
+        raise ValueError("unknown dilution input")
+    for key in initial:
         if not _finite(case.get(key)) or case[key] <= 0:
             raise ValueError(f"{key} must be positive and finite")
 
-    times = case.get("times_min")
-    flows = case.get("flows_l_min")
+    times = case.get("times_s")
+    flows = case.get("flows_m3_s")
     if not isinstance(times, list) or len(times) < 2 or not all(map(_finite, times)):
-        raise ValueError("times_min must contain at least two finite times")
+        raise ValueError("times_s must contain at least two finite times")
     if times[0] != 0 or any(a >= b for a, b in pairwise(times)):
-        raise ValueError("times_min must start at zero and increase strictly")
+        raise ValueError("times_s must start at zero and increase strictly")
     if not isinstance(flows, list) or len(flows) != len(times) - 1:
-        raise ValueError("flows_l_min must have one flow per interval")
+        raise ValueError("flows_m3_s must have one flow per interval")
     if any(not _finite(flow) or flow < 0 for flow in flows):
-        raise ValueError("flows_l_min must be nonnegative and finite")
+        raise ValueError("flows_m3_s must be nonnegative and finite")
 
 
 def reference(case: dict) -> list[dict]:
-    """Integrate the piecewise constant air exchange rate Q/V in minutes."""
+    """Integrate the piecewise constant air exchange rate Q/V over seconds."""
     validate_case(case)
-    times = case["times_min"]
+    times = case["times_s"]
     rows = []
     # Keep intermediate volumes and dilution factors in range until scaling.
     exposure = Decimal(0)
-    volume = Decimal(case["chamber_l"])
+    volume = Decimal(case["chamber_m3"])
     for i, time in enumerate(times):
         if i:
-            flow = Decimal(case["flows_l_min"][i - 1])
+            flow = Decimal(case["flows_m3_s"][i - 1])
             duration = Decimal(time) - Decimal(times[i - 1])
             exposure += flow * duration / volume
         fraction = (-exposure).exp()
         rows.append(
             {
-                "time_min": time,
-                "number_cm3": float(Decimal(case["number_cm3"]) * fraction),
-                "tracer_ug_m3": float(Decimal(case["tracer_ug_m3"]) * fraction),
+                "time_s": time,
+                "number_m3": float(Decimal(case["number_m3"]) * fraction),
+                "tracer_kg_m3": float(Decimal(case["tracer_kg_m3"]) * fraction),
                 "mass_kg": case["mass_kg"],
             }
         )
@@ -79,8 +82,8 @@ def grade(case: dict, rows: object) -> dict:
             for key, value in row.items():
                 if not _finite(value):
                     errors.append(f"row {i} {key} must be a finite number")
-            if row["time_min"] != target["time_min"]:
-                errors.append(f"row {i} time_min must equal {target['time_min']}")
+            if row["time_s"] != target["time_s"]:
+                errors.append(f"row {i} time_s must equal {target['time_s']}")
 
     if not errors:
         for key, tolerance in _TOLERANCE.items():

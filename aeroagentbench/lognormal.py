@@ -3,7 +3,7 @@
 import math
 import sys
 
-_FIELDS = ("number_cm3", "surface_um2_cm3", "mass_ug_m3")
+_FIELDS = ("number_m3", "surface_m2_m3", "mass_kg_m3")
 _TOLERANCE = 1e-6
 
 
@@ -12,25 +12,19 @@ def _finite(value: object) -> bool:
 
 
 def _mode(mode: dict) -> tuple[float, float, float]:
-    if not isinstance(mode, dict) or len(mode) != 4 or "gsd" not in mode:
-        raise ValueError("each mode needs number, geometric diameter, gsd and density")
+    fields = {"number_m3", "dg_m", "gsd", "density_kg_m3"}
+    if not isinstance(mode, dict) or mode.keys() != fields:
+        raise ValueError("each mode needs number_m3, dg_m, gsd and density_kg_m3")
     if any(not _finite(v) or v <= 0 for v in mode.values()) or mode["gsd"] <= 1:
         raise ValueError("mode values must be positive and finite with gsd > 1")
 
-    def convert(key, alternate, divisor):
-        if key in mode:
-            return mode[key]
-        if alternate in mode:
-            return mode[alternate] / divisor
-        raise ValueError(f"expected {key} or {alternate}")
-
-    number = convert("number_cm3", "number_m3", 1e6)
-    diameter = convert("dg_um", "dg_nm", 1e3)
-    density = convert("density_g_cm3", "density_kg_m3", 1e3)
+    number = mode["number_m3"]
+    diameter = mode["dg_m"]
+    density = mode["density_kg_m3"]
     variance = math.log(mode["gsd"]) ** 2
 
-    # E[D^k] = Dg^k exp(k² variance / 2). One µm³/cm³ at 1 g/cm³
-    # contributes 1 µg/m³. Combine factors in log space before exponentiating.
+    # E[D^k] = Dg^k exp(k² variance / 2). Combine the SI factors in log
+    # space before exponentiating to avoid underflow in powers of diameter.
     log_n_pi = math.log(number) + math.log(math.pi)
     log_d = math.log(diameter)
     surface = math.exp(log_n_pi + 2 * log_d + 2 * variance)
