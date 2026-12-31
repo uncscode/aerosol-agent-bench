@@ -21,6 +21,13 @@ skills, files, other runs and network access remain uncontrolled. Keep private
 tasks, answers and transcripts outside the checkout and CI. These development
 cases cannot establish the effect of Helper or differences between harnesses.
 
+## Harder process-discovery studies
+
+The [process-discovery challenge](studies/README.md) adds noisy observations,
+competing mechanisms and intervention forecasts. Calibrate measurement
+difficulty separately, then compare matched blocks with numerical judges
+and two anonymous report reviews on a ten-point scale.
+
 ## Run the public checks
 
 Run from the repository root on Linux. On machines without the workstation's
