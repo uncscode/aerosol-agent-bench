@@ -132,3 +132,55 @@ def test_public_smoke_exercises_each_judge(tmp_path, capsys):
         assert report["automated_passed"]
     with pytest.raises(SystemExit):
         record(root, result["runs"][0]["id"])
+
+
+def test_complementary_replays():
+    from aeroagentbench.evaluation import replay_input
+
+    for task in catalog().values():
+        base = read_json(task.case)
+        other = read_json(replay_input(task))
+        if task.family == "inference":
+            assert set(base) != set(other)
+        elif task.family == "lognormal":
+            assert len(base["modes"]) != len(other["modes"])
+        else:
+            assert base["times_min"] != other["times_min"]
+
+
+def test_metadata_and_environment_change(tmp_path, capsys, monkeypatch):
+    root = tmp_path / "a"
+    assert suite(root, "prepare", "--case", "dilution-01", "--repeat", "3") == 0
+    first, second, third = [
+        entry["id"] for entry in read_json(root / "plan.json")["runs"]
+    ]
+    (root / third / "run.json").write_text("{")
+    for run in (first, second):
+        assert record(root, run) == 0
+    assert suite(root, "judge") == 1
+    assert summary(root, capsys, 1)["counts"] == {"failed": 2, "invalid": 1}
+    # Identical empty submissions still have different T3 identities.
+    first_report = root / first / "judgment/report.json"
+    second_report = root / second / "judgment/report.json"
+    shutil.copyfile(first_report, second_report)
+    assert summary(root, capsys, 1)["counts"] == {"failed": 1, "invalid": 2}
+    metadata = root / first / "run.json"
+    metadata.write_text(json.dumps(read_json(metadata) | {"thread": "different"}))
+    assert summary(root, capsys, 1)["counts"] == {"invalid": 3}
+    monkeypatch.setattr("aeroagentbench.suite.environment", dict)
+    with pytest.raises(SystemExit, match="2"):
+        suite(root, "judge")
+
+
+def test_failed_fixture_allows_other_jobs(tmp_path, capsys, monkeypatch):
+    root = tmp_path / "smoke"
+    real_run = subprocess.run
+
+    def broken(command, **kwargs):
+        if "dilution-01" in str(kwargs["cwd"]):
+            raise subprocess.TimeoutExpired(command, 30)
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert suite(root, "smoke", "--case", "dilution-01", "--case", "inference-02") == 1
+    assert summary(root, capsys, 1)["counts"] == {"needs_review": 1, "fixture_error": 1}

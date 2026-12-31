@@ -8,7 +8,7 @@ from .catalog import DEFAULT, ROOT, catalog, resolve
 
 
 def review(args):
-    from .evaluation import digest, read_json, write_json
+    from .evaluation import binding_for, digest, read_json, write_json
 
     path = args.output / "report.json"
     report = read_json(path)
@@ -17,6 +17,10 @@ def review(args):
         or report.get("automated_passed") is not True
     ):
         raise ValueError("Review requires a passing automated report")
+    if report.get("binding") and report["binding"] != binding_for(
+        args.output.resolve().parent
+    ):
+        raise ValueError("Review does not match the recorded attempt")
     if not args.notes.strip():
         raise ValueError("Include evidence for the review decisions")
     for name, expected in report["submission_sha256"].items():
@@ -40,6 +44,10 @@ def review(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    if Path(sys.prefix).resolve() != ROOT / ".venv":
+        parser.error(
+            "Run with the project interpreter .venv/bin/python -m aeroagentbench"
+        )
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("list", help="List the public cases")
     new = sub.add_parser("prepare", help="Create a fresh public task directory")
@@ -75,10 +83,6 @@ def main(argv=None):
     )
     expert.add_argument("--notes", required=True)
     args = parser.parse_args(argv)
-    if Path(sys.prefix).resolve() != ROOT / ".venv":
-        parser.error(
-            "Run with the project interpreter .venv/bin/python -m aeroagentbench"
-        )
     try:
         if args.action == "list":
             print(*catalog(), sep="\n")

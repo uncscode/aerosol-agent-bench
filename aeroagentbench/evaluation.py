@@ -12,6 +12,7 @@ import sys
 import time
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
@@ -27,9 +28,12 @@ def digest(path):
 
 
 def write_json(path, data):
-    with path.open("x", encoding="utf-8") as file:
+    # Atomic no-overwrite publication on the local filesystem.
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent) as file:
         json.dump(data, file, indent=2, allow_nan=False)
         file.write("\n")
+        file.flush()
+        os.link(file.name, path)
 
 
 def unique_keys(pairs):
@@ -141,22 +145,57 @@ def replay(source, case, folder, timeout, task):
     return {**run, **check_artifacts(folder, case, task)}
 
 
+def environment():
+    """Identify the implementation and installed scientific environment."""
+    return {
+        "python": sys.executable,
+        "python_version": platform.python_version(),
+        "packages": {
+            pkg: version(pkg)
+            for pkg in ("particula", "numpy", "scipy", "matplotlib", "pillow")
+        },
+        "lock_sha256": digest(ROOT / "uv.lock"),
+        "judge_sha256": {
+            file.name: digest(file) for file in sorted(OBSERVER.parent.glob("*.py"))
+        },
+    }
+
+
+def replay_input(task):
+    """Vary the optional observations or mode count even for full inputs."""
+    alternate = task.directory / "replay.json"
+    if task.family == "inference" and len(read_json(task.case)) == 3:
+        return task.case.with_name("01.json")
+    if task.family == "lognormal" and len(read_json(task.case)["modes"]) == len(
+        read_json(alternate)["modes"]
+    ):
+        return task.case.with_name("01.json")
+    return alternate
+
+
+def binding_for(folder):
+    return {
+        "id": folder.name,
+        "run_sha256": digest(folder / "run.json"),
+        "plan_sha256": digest(folder.parent / "plan.json"),
+    }
+
+
 def judge(
     submission: Path,
     output: Path,
     variants: list[Path],
     timeout: float,
     case_id=DEFAULT,
+    *,
+    binding=None,
 ):
     task = resolve(case_id)
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Timeout must be finite and positive")
     if not submission.is_dir():
         raise ValueError("Expected a submission directory")
-    cases = [
-        read_json(path)
-        for path in [task.case, task.directory / "replay.json", *variants]
-    ]
+    cases = [read_json(path) for path in [task.case, replay_input(task), *variants]]
     for case in cases:
         task.judge.validate_case(case)
     output.mkdir(mode=0o700, parents=True)
@@ -194,17 +233,9 @@ def judge(
         "task": f"{task.family}-v1",
         "case_id": task.id,
         "isolation": "none",
-        "python": sys.executable,
-        "python_version": platform.python_version(),
-        "packages": {
-            pkg: version(pkg)
-            for pkg in ("particula", "numpy", "scipy", "matplotlib", "pillow")
-        },
-        "lock_sha256": digest(ROOT / "uv.lock"),
+        **environment(),
+        "binding": binding,
         "prompt_template_sha256": digest(task.directory / "prompt.md"),
-        "judge_sha256": {
-            file.name: digest(file) for file in sorted(OBSERVER.parent.glob("*.py"))
-        },
         "planned_replays": len(cases),
         "submission_sha256": hashes,
         "timeout_s": timeout,

@@ -1,108 +1,157 @@
 # AeroAgentBench
 
-AeroAgentBench evaluates scientific correctness, reproducibility, and human
-intervention across AI agent harnesses, models, and aerosol modeling packages.
+AeroAgentBench evaluates scientific correctness, reproducibility and human
+intervention in aerosol modeling tasks. T3 Code manages the agent thread,
+harness and model. The local Python CLI prepares tasks, replays trusted
+submissions, checks the science and records a separate review.
 
-The first task is deterministic CPU dilution in Particula. T3 Code manages the
-agent thread, harness and model. This repository prepares a task, replays a
-submission, checks the physics and records a separate expert judgment.
+The public suite has **24 cases in three task families**. Eight inputs per
+family exercise variations of the same scientific question. Treat them as
+related cases when analyzing results.
 
-**Use only trusted code and public inputs at this stage.** The agent and
-replayed Python scripts have ordinary local access. A fresh directory and a
-virtual environment do not prevent access to global skills, files, other runs
-or the network. There is no Docker dependency. Results from this workflow
-cannot establish the effect of Helper or differences between harnesses.
+| Task | What the judge checks |
+| --- | --- |
+| [Dilution](tasks/dilution/prompt.md) | Native Particula CPU execution, changing flow rates, particle number, inert tracer and mass per survivor |
+| [Lognormal mixtures](tasks/lognormal/prompt.md) | Number, area and mass moments of spherical particles across different modes and units |
+| [Mechanism inference](tasks/inference/prompt.md) | All compatible combinations of dilution, wall loss and coagulation, including when the observations cannot identify a kernel |
 
-## Try the public example
+**Use only trusted code and public inputs.** The agent and replayed scripts
+have ordinary local access. The virtual environment pins dependencies. Global
+skills, files, other runs and network access remain uncontrolled. Keep private
+tasks, answers and transcripts outside the checkout and CI. These development
+cases cannot establish the effect of Helper or differences between harnesses.
 
-Run from the repository root on Linux. The commands use the workstation's
-`dev-run` resource wrapper. On machines without it, run the commands following
-`--` directly. The locked project environment uses Python 3.12 and Particula
-0.6.0.
+## Run the public checks
+
+Run from the repository root on Linux. On machines without the workstation's
+`dev-run` resource wrapper, run the commands following `--` directly.
+The project uses Python 3.12 and Particula 0.6.0.
 
 ```bash
 dev-run heavy -- uv sync --locked --python 3.12
 dev-run heavy -- .venv/bin/python -m pytest -q
+dev-run light -- .venv/bin/python -m aeroagentbench list
+dev-run heavy -- .venv/bin/python -m aeroagentbench suite smoke .artifacts/smoke
 ```
 
-The following exercises the complete automated workflow without calling a model.
-Use a new directory for each attempt. Existing attempts and reports are preserved.
+Use a new output directory each time. The smoke command generates example
+submissions and checks each against its original input and a second public
+input. Expect 24 automated passes marked `needs_review`. The examples test
+the software only. Fixture prose may describe a particular case. No agent
+launch, expert score or model usage is implied. CI runs only public tests.
+
+## Run one T3 attempt
 
 ```bash
-python_bin="$PWD/.venv/bin/python"
-attempt=.artifacts/example/attempt
-report=.artifacts/example/judgment
-dev-run light -- "$python_bin" -m aeroagentbench prepare "$attempt"
-cp tests/fixtures/dilution/{solution.py,interpretation.md} "$attempt/"
-(cd "$attempt" && dev-run light -- "$python_bin" solution.py)
-dev-run light -- "$python_bin" -m aeroagentbench judge "$attempt" --out "$report"
+root="$HOME/.local/state/aeroagentbench/trial"
+dev-run light -- .venv/bin/python -m aeroagentbench prepare "$root/attempt" --case dilution-01
 ```
 
-A successful run prints `needs_review`. Inspect `report.json`, the original
-artifacts in `submitted/`, and replay evidence in `base/` and `variant-1/`.
-Each replay starts with only the script and input. It saves a process log,
-native call trace, results and figure when produced. The report includes
-source and input hashes, versions, elapsed replay time and numerical errors.
-The CLI returns 0 for automated success, 1 for a failed submission and 2 for
-a configuration or usage error.
-
-## Use with T3 Code
-
-1. Run `prepare` with a fresh attempt directory as above. It writes the public
-   input and a rendered `TASK.md` with absolute working directory and Python
-   paths. The CLI checks the project's `.venv` and reuses that interpreter for
-   every replay.
-2. Give a fresh T3 thread the rendered task. Select the harness, model and
-   settings in T3. Let the agent supply all four deliverables in place of the
-   fixture copy and example run. The prompt requests the interpreter, but
-   actual agent usage must be checked in the transcript.
-3. Check the submitted code before executing it locally. Run `judge` with
-   the attempt directory and a new output directory. Supply additional public
-   case files with repeated `--variant PATH` options if desired. The default
-   timeout is 30 seconds per replay. A timeout stops further replays.
-4. Keep the T3 transcript, model routing, settings, budgets, wall time, cost
-   and any interventions separately and privately. Replay duration measures
-   only the Python evaluation. No T3 thread launches automatically.
-
-## Judge and review criteria
-
-The [public task](tasks/dilution/prompt.md) uses a 120 L chamber and a 0.5 L
-represented sample. The supplied [schedule](tasks/dilution/case.json) gives
-cumulative air exchanges of 0, 0.25, 0.5 and 1. A second [public replay
-case](tasks/dilution/replay.json) changes the volumes, initial conditions and
-intervals and includes a pause in flow. Both cases are development fixtures.
-
-- **Physics.** An independent calculation uses
-  `C(t) = C(0) exp(−Σ Qᵢ Δtᵢ / V_chamber)`. Number and gas concentrations
-  must agree within 1e-6 relative error at every requested time. Individual
-  particle mass must stay within 1e-10 relative to both the input and the first
-  reported mass. Times, order and numeric fields are checked explicitly.
-- **Execution.** The judge checks submitted results and clean replay against
-  the reference and each other. It observes native CPU dilution calls, checking
-  interval duration, coefficient, sample volume and state before and after
-  each call. The trace provides diagnostic evidence inside the script process.
-  Deliberate manipulation could invalidate it.
-- **Artifacts.** Every run must produce a readable PNG and a results table.
-  The submitted explanation must be nonempty. A reviewer checks that both
-  concentration histories match the data and have correct units and labels,
-  including on replay. The explanation must distinguish chamber and sample
-  volumes, explain removal of whole particles and account for unchanged mass
-  per survivor. Check for contradictions and unsupported conclusions.
-
-After evaluating the artifacts, record the decisions in a separate
-`review.json`. For example, a reviewer who verified the public fixture could use
+Give the resulting `TASK.md` to a fresh T3 thread. Select the harness, model
+and settings in T3. The task gives the absolute Python interpreter and working
+directory. Check actual use in the transcript. Have the agent produce
+`solution.py`, `results.json`, `figure.png` and `interpretation.md`. Inspect
+the script before permitting it to execute locally.
 
 ```bash
-dev-run light -- "$python_bin" -m aeroagentbench review "$report" \
+dev-run light -- .venv/bin/python -m aeroagentbench judge "$root/attempt" \
+  --case dilution-01 --out "$root/judgment"
+```
+
+The default case is `dilution-01`. Supply the same case ID at both steps.
+Repeat `--variant PATH` to add public inputs. Every replay starts in a fresh
+directory with the script and case only. The default timeout is 30 seconds
+per replay. A timeout stops further replays for that submission. Inspect
+`report.json`, the original files in `submitted/`, and evidence in `base/`
+and `variant-1/`. Replay time measures only Python execution.
+
+## Coordinate a batch
+
+Prepare a seeded order and separate directories for each scheduled attempt.
+The default is one repetition of every public case. Use repeated `--case ID`
+options for a subset. T3 launches are separate from preparation and grading.
+
+```bash
+batch="$HOME/.local/state/aeroagentbench/batch-001"
+dev-run light -- .venv/bin/python -m aeroagentbench suite prepare "$batch" --seed 42 --repeat 2
+```
+
+Follow `plan.json` in order. Start a fresh T3 thread with each run's
+`attempt/TASK.md`. After the thread finishes, inspect its code and record
+the outcome once. Set `run_id` to the plan entry and `thread_link` to the
+link returned by T3. Add `--provider`, `--model` (verified executed model),
+`--elapsed` (seconds) and `--notes` when available. Preserve settings, routing,
+token usage, costs and interventions privately alongside the transcript.
+
+```bash
+dev-run light -- .venv/bin/python -m aeroagentbench suite record "$batch" "$run_id" \
+  --thread "$thread_link" --outcome submitted
+dev-run heavy -- .venv/bin/python -m aeroagentbench suite judge "$batch"
+dev-run light -- .venv/bin/python -m aeroagentbench suite summary "$batch"
+```
+
+- Record `no_submission` for a completed attempt without a submission and
+  `infra_error` for a failed environment. Unrecorded attempts stay pending.
+  The summary keeps these distinct from scientific failures.
+- Use a single coordinator to run the judge. It evaluates recorded submissions
+  sequentially, retains failed results and resumes without repeating completed
+  work. For an interrupted smoke batch, the same command also generates
+  missing fixtures. A failed fixture is recorded as `fixture_error`.
+- The plan pins the interpreter, dependency versions, lockfile and judge
+  sources. Input, prompt, run and artifact hashes prevent accidental reuse
+  across attempts. Save a summary before changing the grading environment.
+  Regrade in a new plan when the environment changes.
+- Summary prints JSON without executing submissions. Inspect the counts even
+  on exit 0, which can include pending runs and reviews. Exit 1 signals a
+  failed, invalid or missing submission or infrastructure problem. Exit 2
+  signals a command or configuration error.
+
+## Scientific checks and review
+
+**Dilution.** The [default input](tasks/dilution/cases/01.json) uses a
+120 L chamber and 0.5 L represented sample. The independent reference uses
+`C(t) = C(0) exp(−Σ Qᵢ Δtᵢ / V_chamber)`. Concentrations must agree within
+1e-6 relative error. Survivor mass must agree within 1e-10 relative to both
+the input and first reported value. The observer checks each native call,
+interval, coefficient, sample volume and state before and after the update.
+Its in-process trace cannot prevent deliberate manipulation.
+
+**Lognormal mixtures.** The reference evaluates full-range moments in log
+space for each mode and for their sum. Each value must agree within 1e-6
+relative error. Check that integrating the plotted curves over log10 diameter
+gives the reported totals. The replay uses a different mode count.
+
+**Mechanism inference.** The judge enumerates compatible process subsets
+under the task's exact multiplicative model. It also checks the claimed
+strength of evidence and whether a physical kernel is identifiable. The
+replay changes which measurements are available. Particula is optional for
+this task and for lognormal mixtures.
+
+**Review.** Check the original and replay plots against the data, units and
+task-specific criteria. Read the explanation for correct assumptions,
+quantitative reasoning and limits. Review intervention evidence separately.
+Record the reviewer type and any lack of blinding in the notes. For example,
+after verifying a dilution result with incomplete intervention evidence, use
+
+```bash
+dev-run light -- .venv/bin/python -m aeroagentbench review "$root/judgment" \
   --figure pass --interpretation pass --intervention unknown \
-  --notes "Both plotted histories agree with the tables. The explanation distinguishes particle loss from shrinking."
+  --notes "Coordinator review. The plotted series match the tables. The explanation distinguishes loss of particles from loss of mass per survivor."
 ```
 
-A failed automated check cannot be overridden. Either failed expert criterion
-fails scientific review. For a scientific pass, `unassisted_success` is true
-only with affirmative evidence of no intervention (`--intervention no`).
-A hint, correction or manual fix counts as `yes`. Incomplete evidence is
-`unknown` and leaves this outcome null. Preserve the original review.
+For a batch, use the run's `judgment/` directory. An automated failure cannot
+be overridden. A failed expert criterion fails scientific review. A scientific
+pass counts as unassisted only with evidence of no intervention
+(`--intervention no`). A hint, correction or manual fix counts as `yes`.
+Incomplete evidence leaves this outcome null. The original report and separate
+`review.json` are retained.
 
-Keep withheld tasks, private answers and traces outside the public checkout
-and CI logs. The ignored `.artifacts/` directory is for local development.
+## Extend the suite
+
+Add a distinct JSON input to an existing family's `cases/` folder with a new
+numeric filename and a test of its expected behavior. The CLI discovers cases
+automatically. Keep a complementary replay and exercise
+`suite smoke --case ID`. For a new family, register a judge in
+[aeroagentbench/catalog.py](aeroagentbench/catalog.py), supply the prompt,
+cases, replay and test fixture, and define its result comparison and review
+criteria. Add known failures alongside a working submission.
