@@ -4,7 +4,16 @@ from math import exp, expm1, sqrt
 from random import Random
 
 NAMES = ("exchange", "deposition", "coagulation", "formation", "uptake")
-LIMITS = ((0.006, 0.04), (0.006, 0.04), (4e-6, 3e-5), (8, 70), (0.05, 0.45))
+LIMITS = (
+    (1e-4, 1 / 1500),  # exchange, s⁻¹
+    (1e-4, 1 / 1500),  # deposition, s⁻¹
+    (2e-13 / 3, 5e-13),  # coagulation, m³ s⁻¹
+    (4e5 / 3, 3.5e6 / 3),  # formation, m⁻³ s⁻¹
+    (2.5e-12 / 3, 7.5e-12),  # uptake, kg m⁻³ s⁻¹
+)
+PARTICLE_MASS_KG = 2e-19
+# Preserve sensor resolution of 0.1 m⁻³ and 1e-16 kg m⁻³.
+DECIMALS = {"N": 1, "M": 16, "T": 16}
 # Number of observation times, log standard deviation, observed channels.
 LEVELS = {
     1: (12, 0.001, "NMT"),
@@ -19,6 +28,7 @@ LEVELS = {
 
 
 def advance(state, rates, controls, dt):
+    """Propagate [N (m⁻³), M (kg m⁻³), T (kg m⁻³)] for dt seconds."""
     d, w, k, j, g = (r * c for r, c in zip(rates, controls, strict=True))
     n, m, tracer = state
     loss = d + w
@@ -33,7 +43,7 @@ def advance(state, rates, controls, dt):
             1 - k * delta * expm1(-decay * dt) / decay
         )
     exposure = -expm1(-loss * dt) / loss if loss else dt
-    mass = m * exp(-loss * dt) + (g + 0.0002 * j) * exposure
+    mass = m * exp(-loss * dt) + (g + PARTICLE_MASS_KG * j) * exposure
     return number, mass, tracer * exp(-d * dt)
 
 
@@ -42,6 +52,7 @@ def packet(seed, level):
     rng = Random(seed)
     noise = Random(f"sensor-{seed}")
     count, sigma, channels = LEVELS[level]
+    sample_times = {2160 * q // count for q in range(1, count + 1)}
     inputs, truth = {}, {}
     for i in range(6):
         key = f"{i + 1:02}"
@@ -50,18 +61,24 @@ def packet(seed, level):
             rng.uniform(*bounds) if j in active else 0
             for j, bounds in enumerate(LIMITS)
         ]
-        initial = [rng.randint(800, 4500), rng.randint(5, 25), rng.randint(10, 60)]
+        initial = [
+            rng.randint(800, 4500) * 1_000_000,
+            rng.randint(5, 25) / 1e9,
+            rng.randint(10, 60) / 1e9,
+        ]
         controls = [[rng.choice([0.3, 0.6, 1.0, 1.6]) for _ in NAMES] for _ in range(3)]
         state = initial
         readings = []
-        for t in range(1, 37):
-            state = advance(state, rates, controls[(t - 1) // 12], 1)
-            if t in {round(36 * q / count) for q in range(1, count + 1)}:
+        for t in range(60, 2161, 60):
+            state = advance(state, rates, controls[(t - 1) // 720], 60)
+            if t in sample_times:
                 readings.append(
                     {
-                        "minute": t,
+                        "time_s": t,
                         **{
-                            name: round(value * exp(noise.gauss(0, sigma)), 7)
+                            name: round(
+                                value * exp(noise.gauss(0, sigma)), DECIMALS[name]
+                            )
                             for name, value in zip(channels, state)
                         },
                     }
@@ -76,7 +93,7 @@ def packet(seed, level):
         }
         truth[key] = {
             "active": [NAMES[j] for j in sorted(active)],
-            "forecast": advance(state, rates, controls[-1], 24)[:2],
-            "intervention": advance(state, rates, alt, 24)[:2],
+            "forecast": advance(state, rates, controls[-1], 1440)[:2],
+            "intervention": advance(state, rates, alt, 1440)[:2],
         }
     return {"log_sigma": sigma, "studies": inputs}, truth

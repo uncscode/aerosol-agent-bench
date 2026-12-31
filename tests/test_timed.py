@@ -52,6 +52,19 @@ def test_first_native(tmp_path):
     assert first_native(tmp_path, 1000, 0.5) is None
 
 
+def test_seeded_chamber_in_si():
+    data, truth = packet(1, 7)
+    assert data["flow_options_m3_s"] == [1e-5, 3e-5, 7e-5, 1.4e-4, 2.5e-4]
+    study, target = data["studies"]["01"], truth["01"]
+    assert study["initial_m3"] == [958_000_000, 361_000_000]
+    assert study["measured_m3"] == pytest.approx([4.6548914521e8, 3.2766415434e8])
+    assert target["flow_m3_s"] == 1e-5
+    assert target["exchange_s"] == pytest.approx(7.0069718956e-5)
+    assert target["sample"] == pytest.approx([4.8060366833e8, 3.0919174099e8])
+    assert target["forecast"] == pytest.approx([5.5667855938e7, 1.9053730510e8])
+    assert target["switch"] == pytest.approx([4.7548299216e7, 1.6274607028e8])
+
+
 def test_reference_and_trace():
     data, truth = packet(1, 7)
     assert truth == packet(1, 1)[1]
@@ -74,7 +87,7 @@ def test_reference_and_trace():
                 }
             )
             for factor, n, dt in [
-                (1, s["initial_cm3"][i], s["sample_s"]),
+                (1, s["initial_m3"][i], s["sample_s"]),
                 (1, target["sample"][i], s["future_s"]),
                 (s["flow_factor"], target["sample"][i], s["future_s"]),
             ]:
@@ -96,6 +109,10 @@ def test_reference_and_trace():
         assert component(s, target, target, records, ["dilution"])["native"] == 1
         assert component(s, target, target, records[:-1], [])["native"] == 1
         assert component(s, target, target, [], [])["native"] == 0
+        # Same survival fraction, but the native call used the wrong density scale.
+        records[1]["args"][1] /= 1e6
+        records[1]["value"] /= 1e6
+        assert component(s, target, target, records, [])["native"] == 1
 
 
 def record(name, seconds):
@@ -125,14 +142,16 @@ def test_timed_integration(tmp_path):
 from particula.dynamics.dilution import get_dilution_step
 from particula.dynamics import get_spherical_wall_loss_coefficient
 rows={}
-for k,s in json.load(open("case.json"))["studies"].items():
+data=json.load(open("case.json"))
+flow=data["flow_options_m3_s"][0]
+for k,s in data["studies"].items():
     r=s["radius_m"]
-    rate=0.6/60000/(4*math.pi*r**3/3)
+    rate=flow/(4*math.pi*r**3/3)
     walls=[float(get_spherical_wall_loss_coefficient(.02,d,v,r)) for d,v in s["transport"]]
     def step(ns,t,f):
         return [float(get_dilution_step(rate*f,n,t))*math.exp(-w*t) for n,w in zip(ns,walls)]
-    sample=step(s["initial_cm3"],s["sample_s"],1)
-    rows[k]=dict(flow_l_min=.6,eddy_s=.02,wall_s=walls,sample=sample,forecast=step(sample,s["future_s"],1),switch=step(sample,s["future_s"],s["flow_factor"]))
+    sample=step(s["initial_m3"],s["sample_s"],1)
+    rows[k]=dict(flow_m3_s=flow,eddy_s=.02,wall_s=walls,sample=sample,forecast=step(sample,s["future_s"],1),switch=step(sample,s["future_s"],s["flow_factor"]))
 json.dump(rows,open("results.json","w"))
 """)
     items = read_json(folder / "case.json")["studies"]
@@ -140,7 +159,7 @@ json.dump(rows,open("results.json","w"))
     for k, s in items.items():
         row = predict(s, FLOWS[0], EDDY[0])
         del row["exchange_s"]
-        results[k] = {**row, "flow_l_min": FLOWS[0], "eddy_s": EDDY[0]}
+        results[k] = {**row, "flow_m3_s": FLOWS[0], "eddy_s": EDDY[0]}
     write_json(folder / "results.json", results)
     g = grade(root, "astra-1", True)
     assert all(g["repro"].values())
@@ -165,6 +184,8 @@ def test_exact_grid_and_relative_reproduction():
 
     truth = packet(1, 7)[1]["01"]
     assert reproduced(truth, truth)
+    assert not reproduced({**truth, "flow_m3_s": FLOWS[1]}, truth)
+    assert not reproduced({**truth, "flow_m3_s": 0.6}, truth)
     assert not reproduced({**truth, "eddy_s": truth["eddy_s"] * 1.00000001}, truth)
     assert not agrees(2.51e-13, 5.02e-13)
     assert not agrees(10**400, 1.0)

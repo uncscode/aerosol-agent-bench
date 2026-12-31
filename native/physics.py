@@ -7,8 +7,8 @@ from scipy.integrate import quad
 
 # Noise in log number measurements. Larger values give less information.
 LEVELS = {1: 0.005, 2: 0.025, 3: 0.06, 4: 0.12, 5: 0.22, 6: 0.40, 7: 0.7}
-FLOWS = [0.6, 1.8, 4.2, 8.4, 15.0]
-EDDY = [0.02, 0.10, 0.6, 3.0, 12.0]
+FLOWS = [1e-5, 3e-5, 7e-5, 1.4e-4, 2.5e-4]  # m³/s
+EDDY = [0.02, 0.10, 0.6, 3.0, 12.0]  # s⁻¹
 
 
 def wall_rate(eddy, diffusion, settling, radius):
@@ -20,13 +20,13 @@ def wall_rate(eddy, diffusion, settling, radius):
 
 def predict(study, flow, eddy):
     radius = study["radius_m"]
-    exchange = flow / 60000 / (4 * pi * radius**3 / 3)
+    exchange = flow / (4 * pi * radius**3 / 3)
     walls = [wall_rate(eddy, d, v, radius) for d, v in study["transport"]]
 
     def state(dt, multiplier):
         return [
             n * exp(-(w + exchange * multiplier) * dt)
-            for n, w in zip(study["initial_cm3"], walls, strict=True)
+            for n, w in zip(study["initial_m3"], walls, strict=True)
         ]
 
     duration = study["sample_s"]
@@ -55,7 +55,11 @@ def packet(seed, level):
         key = f"{i + 1:02}"
         item = {
             "radius_m": rng.uniform(0.30, 0.48),
-            "initial_cm3": [rng.randint(700, 3000), rng.randint(100, 900)],
+            # Preserve the seeded draws on a grid spaced by 10⁶ m⁻³.
+            "initial_m3": [
+                rng.randint(700, 3000) * 1_000_000,
+                rng.randint(100, 900) * 1_000_000,
+            ],
             "transport": [
                 [rng.uniform(1.5e-8, 4e-8), rng.uniform(1e-7, 4e-7)],
                 [rng.uniform(2e-11, 8e-11), rng.uniform(6e-5, 1.8e-4)],
@@ -66,14 +70,14 @@ def packet(seed, level):
         }
         f, e = rng.choice(FLOWS), rng.choice(EDDY)
         actual = predict(item, f, e)
-        item["measured_cm3"] = [
+        item["measured_m3"] = [
             n * exp(sensor.gauss(0, LEVELS[level])) for n in actual["sample"]
         ]
         inputs[key] = item
-        truth[key] = {**actual, "flow_l_min": f, "eddy_s": e}
+        truth[key] = {**actual, "flow_m3_s": f, "eddy_s": e}
     return {
         "studies": inputs,
-        "flow_options_l_min": FLOWS,
+        "flow_options_m3_s": FLOWS,
         "eddy_options_s": EDDY,
         "log_sigma": LEVELS[level],
     }, truth

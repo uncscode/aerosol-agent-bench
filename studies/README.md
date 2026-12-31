@@ -8,6 +8,18 @@ choice and propose a measurement that would distinguish plausible alternatives.
 The reduced equations are synthetic. A result here says nothing about native
 Particula execution, real chamber validation or the effect of Helper.
 
+## SI inputs and predictions
+
+Each study starts with an exact `[N, M, T]` vector. Particle number N is
+in m⁻³. Aerosol mass M and tracer mass T are concentrations in kg m⁻³.
+The three dimensionless control vectors each apply for 720 s. Measurements
+record elapsed `time_s` and the available channels, rounded after noise to
+0.1 m⁻³ for N and 1e-16 kg m⁻³ for M and T. Both predictions use the
+latent state at 2160 s and return `[N, M]` at 3600 s in the same SI units.
+The assignment gives the SI coefficient bounds and mass per formed particle.
+Generate fresh plans for this format. Earlier plans have different input
+and grader hashes.
+
 ## Experimental unit and calibration
 
 A T3 attempt fits six unrelated studies with one program. Each study also has
@@ -28,7 +40,7 @@ If levels bracket the band or reach the end of the scale, report the mismatch
 and refine the measurement design. Level 6.5 is the intermediate design for
 levels 6 and 7. Do not reroll until a favorable mean appears.
 
-| Level | Samples in 36 min | Log standard deviation | Channels |
+| Level | Samples in 2160 s | Log standard deviation | Channels |
 | --- | ---: | ---: | --- |
 | 1 | 12 | 0.001 | Number, mass, tracer |
 | 2 | 9 | 0.01 | Number, mass, tracer |
@@ -74,8 +86,9 @@ separately. Missing executed-model telemetry leaves the route unconfirmed.
 Inspect each script before executing it. Use `skip` instead of `judge` for an
 absent or untrusted submission. Record all attempts. Each replay runs the
 script alone with a case file and a 60 second timeout. Both replays must run,
-the original must reproduce and a report must exist. Failures count as zero.
-An invalid claim earns no credit for the affected component.
+the original must reproduce and a report must exist. Replay checks numeric
+values with relative tolerance 1e-7 and zero absolute tolerance. Failures
+count as zero. An invalid claim earns no credit for the affected component.
 
 ```bash
 dev-run light -- .venv/bin/python -m studies.panel "$root" judge astra-1 astra-2

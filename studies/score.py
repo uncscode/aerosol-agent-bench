@@ -88,7 +88,8 @@ def replay(source, data, path, timeout=60):
 
 def agrees(a, b, field=None):
     if type(a) in (float, int) and type(b) in (float, int):
-        return math.isclose(a, b, rel_tol=1e-7, abs_tol=1e-10)
+        # N and M differ by many orders of magnitude in SI.
+        return math.isclose(a, b, rel_tol=1e-7)
     if isinstance(a, list) and isinstance(b, list):
         if field == "active" and all(name in NAMES for name in a + b):
             return sorted(a) == sorted(b)

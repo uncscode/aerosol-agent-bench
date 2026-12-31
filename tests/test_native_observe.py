@@ -70,7 +70,7 @@ assert isinstance(json.loads(Path("first.jsonl").read_text()), float)
 radius = np.array([np.inf, 0., 1.])
 with np.errstate(divide="ignore", invalid="ignore"):
     assert wall(0.02, 1e-10, 0., radius).shape == (3,)
-c = np.array([2., 5.])
+c = np.array([2e9, 5e8])  # m⁻³
 out = decay(time_step=10, concentration=c, coefficient=np.array([[0.], [0.1]]))
 assert out.shape == (2, 2)
 c[:] = 0.
@@ -84,7 +84,7 @@ out[:] = 0.
             self.assertTrue(observe.matches([record], "wall", args, expected))
         self.assertEqual(len({r["time"] for r in records[2:]}), 1)
         for rate in [0, 0.1]:
-            for c in [2, 5]:
+            for c in [2e9, 5e8]:
                 self.assertTrue(
                     observe.matches(
                         records, "dilution", [rate, c, 10], c * math.exp(-10 * rate)
@@ -92,14 +92,14 @@ out[:] = 0.
                 )
         probe = self.run_script(
             """
-assert decay(0.1, 3, 0) == 3
+assert decay(0.1, 3e8, 0) == 3e8
 raise RuntimeError("later failure")
 """,
             name="probe.py",
             failure="RuntimeError: later failure",
         )
         self.assertEqual(len(probe), 1)
-        self.assertTrue(observe.matches(probe, "dilution", (0.1, 3, 0), 3))
+        self.assertTrue(observe.matches(probe, "dilution", (0.1, 3e8, 0), 3e8))
         self.assertEqual(
             [json.loads(line) for line in self.first.read_text().splitlines()],
             [records[0]["time"], probe[0]["time"]],
@@ -110,7 +110,7 @@ raise RuntimeError("later failure")
         self.assertFalse(self.first.exists())
         records = self.run_script("""
 try:
-    decay(-1, 3, 4)
+    decay(-1, 3e8, 4)
 except ValueError:
     pass
 else:
