@@ -16,7 +16,7 @@ from studies import TARGETS
 from studies.panel import verify_record
 
 from .catalog import matrix, packet
-from .methods import classify
+from .methods import attribution
 from .verify import RUNNER, close
 
 HERE = RUNNER.parent
@@ -38,7 +38,24 @@ Each value must be [points from 0 to 1 in 0.25 increments, "short reason"].
 """
 
 
-def prompt(folder, arm):
+CHAIN = """
+Each problem has a baseline and a linked follow-up experiment. Return all
+outputs together in one flat dictionary. The subset followup_outputs identifies
+the second stage. Use the additional observations under inputs["followup"].
+All requested scalars carry equal numerical weight within a problem. In your
+report trace how the baseline affects the follow-up, justify any inferred
+parameters and check the final result against an independent physical limit,
+balance, or alternative prediction. Explain a remaining ambiguity or limitation.
+"""
+
+CHAIN_REVIEW = """For these multistep studies, apply each criterion to the linked experiment.
+Look for a physical link from the first stage, a quantitative follow-up
+interpretation, a genuine numerical cross-check, and a specific limitation.
+Restating the baseline or the computed answer alone earns none of these points.
+"""
+
+
+def prompt(folder, arm, multistep=False):
     rule = "Use only the standard library, NumPy and SciPy. Implement the physics yourself."
     if arm == "open":
         rule = "Choose any installed package or implement the physics yourself."
@@ -56,7 +73,7 @@ def prompt(folder, arm):
             peers=PEERS,
             python=sys.executable,
             runner=RUNNER,
-            condition=rule,
+            condition=rule + (CHAIN if multistep else ""),
         )
     )
 
@@ -90,25 +107,28 @@ def fingerprints():
     }
 
 
-def prepare(root, seed):
+def prepare(root, seed, *, multistep=False, astra_only=False):
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Use a private directory")
     qualify()
-    runs = matrix(seed)
-    cfg = {"seed": seed, "runs": runs, "version": fingerprints()}
+    options = {"multistep": multistep, "astra_only": astra_only}
+    runs = matrix(seed, **options)
+    cfg = {"options": options, "seed": seed, "runs": runs, "version": fingerprints()}
     root.mkdir(parents=True, mode=0o700)
     for name, run in runs.items():
         path = root / name
         path.mkdir()
         data, _ = packet(run, 0)
         write_json(path / "case.json", data)
-        (path / "TASK.md").write_text(prompt(path, run["arm"]))
+        (path / "TASK.md").write_text(prompt(path, run["arm"], multistep))
     write_json(root / "plan.json", cfg)
 
 
 def plan(root):
     cfg = read_json(root / "plan.json")
-    if cfg["version"] != fingerprints() or cfg["runs"] != matrix(cfg["seed"]):
+    if cfg["version"] != fingerprints() or cfg["runs"] != matrix(
+        cfg["seed"], **cfg["options"]
+    ):
         raise ValueError("Study changed")
     return cfg["runs"]
 
@@ -171,9 +191,9 @@ def grade(root, name, execute=True):
     reports = {}
     if status == "scored":
         try:
-            if (folder / "TASK.md").read_text() != prompt(folder, arm) or read_json(
-                folder / "case.json"
-            ) != packet(run, 0)[0]:
+            if (folder / "TASK.md").read_text() != prompt(
+                folder, arm, run["multistep"]
+            ) or read_json(folder / "case.json") != packet(run, 0)[0]:
                 raise ValueError("Changed assignment")
             submitted = read_json(folder / "results.json")
             if not isinstance(submitted, dict) or "solution.py" not in snapshot:
@@ -188,8 +208,14 @@ def grade(root, name, execute=True):
         except (OSError, ValueError, RecursionError) as err:
             errors.append(str(err))
     attempts = []
+    followups = {}
     for i in (0, 1):
         data, ref = packet(run, i)
+        if run["multistep"]:
+            stages = {k: task["followup_outputs"] for k, task in data.items()}
+            if i and stages != followups:
+                raise ValueError("Follow-up outputs changed on replay")
+            followups = stages
         results = {}
         trace = {}
         if execute and status == "scored":
@@ -223,6 +249,17 @@ def grade(root, name, execute=True):
             and all(agrees(a[k], b[k]) for k in truth)
         )
         science = 2 * (accuracy(a, truth) + accuracy(c, variant[key]))
+        stages = {}
+        if run["multistep"]:
+            follow = set(followups[key])
+            for label, fields in (
+                ("baseline", truth.keys() - follow),
+                ("followup", follow),
+            ):
+                stages[label] = 0.5 * (
+                    accuracy(a, {f: truth[f] for f in fields})
+                    + accuracy(c, {f: variant[key][f] for f in fields})
+                )
         calls = set(first.get("calls", {}).get(key, [])) & set(
             second.get("calls", {}).get(key, [])
         )
@@ -231,6 +268,7 @@ def grade(root, name, execute=True):
         )
         report = reports.get(key)
         cases[key] = {
+            "stages": stages,
             "science": science,
             "reproducibility": int(repro),
             "efficiency": efficiency(elapsed) if repro and science == 4 else 0,
@@ -269,7 +307,8 @@ def blind(root, block):
     dest = root / f"review-{block}"
     items = []
     seal = {}
-    for name, run in plan(root).items():
+    runs = plan(root)
+    for name, run in runs.items():
         if run["block"] != block:
             continue
         grade = read_json(grade_path(root, name))
@@ -280,7 +319,7 @@ def blind(root, block):
         seal[name] = [digest(grade_path(root, name)), digest(audit_path)]
         tasks, _ = packet(run, 0)
         for key, case in grade["cases"].items():
-            classify(case, audit.get(key))
+            attribution(case, audit.get(key), run["arm"])
             if case["review"]:
                 answer = read_json(root / name / "results.json")[key]
                 report = read_json(root / name / "report.json")[key]
@@ -301,6 +340,8 @@ def blind(root, block):
                         },
                     )
                 )
+    if not seal:
+        raise ValueError("Unknown block")
     random.SystemRandom().shuffle(items)
     nonce = secrets.token_hex(8)
     papers = {}
@@ -310,7 +351,9 @@ def blind(root, block):
         papers[paper] = row
         ids[paper] = [name, key]
     dest.mkdir()
-    (dest / "READ.md").write_text(REVIEW)
+    (dest / "READ.md").write_text(
+        REVIEW + (CHAIN_REVIEW if next(iter(runs.values()))["multistep"] else "")
+    )
     write_json(dest / "papers.json", papers)
     write_json(
         root / f"key-{block}.json",
@@ -394,11 +437,12 @@ def summary(root):
                     "elapsed_s": g["elapsed_s"],
                     "status": g["status"],
                     "score": score,
-                    "method": classify(row, audit.get(k)),
+                    **attribution(row, audit.get(k), run["arm"]),
                     "reviews": votes,
                     "executed_model": meta["executedModel"],
                     "observed": bool(row["calls"]),
                     "science": row["science"],
+                    "stages": row["stages"],
                     "replay": row["reproducibility"],
                     "speed": row["efficiency"],
                 }

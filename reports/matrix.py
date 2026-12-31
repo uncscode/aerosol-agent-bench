@@ -12,7 +12,7 @@ from problems.session import summary
 from studies import MODELS
 
 
-def render(records, *, unavailable=None):
+def render(records, *, unavailable=None, astra_only=False):
     """Require complete scores unless an explicit provider outage is supplied.
 
     A provisional view keeps all planned sessions visible. The final CLI
@@ -45,12 +45,16 @@ def render(records, *, unavailable=None):
                     "executed_model": None,
                 }
             )
-    expected = {(model, arm, key) for model in MODELS for arm in ARMS for key in IDS}
+    models = {"astra": MODELS["astra"]} if astra_only else MODELS
+    expected = {(model, arm, key) for model in models for arm in ARMS for key in IDS}
     if (
         len(records) != len(expected)
         or {(r["model"], r["arm"], r["id"]) for r in records} != expected
     ):
         raise ValueError("Expected exactly one result per model, condition and problem")
+    variants = {bool(r.get("stages")) for r in records if r["score"] is not None}
+    if len(variants) > 1:
+        raise ValueError("Cannot combine baseline and multistep studies")
     rows = []
     for r in records:
         if r["block"] != str((int(r["id"]) - 1) // 10 + 1):
@@ -80,8 +84,12 @@ def render(records, *, unavailable=None):
                 )
             }
         )
+        rows[-1]["stages"] = r.get("stages", {})
+        if r["arm"] == "open":
+            rows[-1].update(packages=r.get("packages", []), calls=r.get("calls", []))
     data = {
-        "models": MODELS,
+        "models": models,
+        "multistep": True in variants,
         "conditions": ARMS,
         "methods": LABELS,
         "rows": rows,
@@ -95,7 +103,15 @@ def render(records, *, unavailable=None):
         ),
     }
     raw = json.dumps(data, allow_nan=False).replace("<", "\\u003c")
-    return Path(__file__).with_suffix(".html").read_text().replace("__PAYLOAD__", raw)
+    return (
+        Path(__file__)
+        .with_suffix(".html")
+        .read_text()
+        .replace(
+            "__OPEN_CHOICE__", Path(__file__).with_name("open_choice.html").read_text()
+        )
+        .replace("__PAYLOAD__", raw)
+    )
 
 
 def main():
@@ -106,7 +122,9 @@ def main():
     if root.is_relative_to(ROOT.resolve()):
         parser.error("Use a private root")
     records = summary(root)
-    page = render(records)
+    page = render(
+        records, astra_only=read_json(root / "plan.json")["options"]["astra_only"]
+    )
     target = root / "summary.json"
     if target.exists():
         if read_json(target) != records:

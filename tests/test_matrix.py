@@ -214,13 +214,14 @@ def test_si_units_in_every_public_packet():
         )
 
 
-def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
+@pytest.mark.parametrize("single", [False, True])
+def test_all_scores_and_review_bindings(tmp_path, monkeypatch, single):
     from reports.matrix import render
 
     root = tmp_path / "matrix"
     monkeypatch.setattr(session, "qualify", lambda: None)
     monkeypatch.setattr(session, "fingerprints", dict)
-    session.prepare(root, 456)
+    session.prepare(root, 456, astra_only=single, multistep=single)
     runs = session.plan(root)
 
     def replay(path, folder, data):
@@ -244,7 +245,7 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
     for block in "12345":
         session.blind(root, block)
         papers = read_json(root / f"review-{block}" / "papers.json")
-        assert len(papers) == 120
+        assert len(papers) == (60 if single else 120)
         for j in "ab":
             panel = f"panel-{block}-{j}"
             record(root, panel, "astra")
@@ -252,11 +253,16 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
                 root / panel / "ratings.json", {p: [1, "complete"] for p in papers}
             )
     records = session.summary(root)
-    assert len(records) == 600 and all(r["score"] == 10 for r in records)
-    html = render(records)
+    assert len(records) == (300 if single else 600) and all(
+        r["score"] == 10 for r in records
+    )
+    html = render(records, astra_only=single)
     assert "secret report" not in html and "Handwritten physics" in html
     with pytest.raises(ValueError):
-        render(records[:-1])
+        render(records[:-1], astra_only=single)
+    if single:
+        assert all(r["stages"] == {"baseline": 1, "followup": 1} for r in records)
+        return
     outage = {
         ("nemotron", "open", "1"): "quota exhausted",
         ("nemotron", "general", "4"): "not launched",

@@ -17,10 +17,24 @@ def module(key):
     return import_module(f"problems.{SOURCES[i]}"), slot
 
 
-def assignment(key, seed):
+def assignment(key, seed, *, multistep=False):
     bank, index = module(key)
     problem, inputs, answers = bank.build(index, seed)
+    stages = {}
+    if multistep:
+        source = bank.__name__.split(".")[-1]
+        extend = import_module(f"problems.advanced_{source}").extend
+        question, extra, targets = extend(index, seed, inputs, answers)
+        if "followup" in inputs or answers.keys() & targets.keys() or not targets:
+            raise ValueError(f"Invalid follow-up contract for {key}")
+        problem += (
+            "\n\nFollow-up experiment (additional inputs under followup)\n" + question
+        )
+        stages = {"followup_outputs": sorted(targets)}
+        inputs = {**inputs, "followup": extra}
+        answers = {**answers, **targets}
     return {
+        **stages,
         "title": bank.TITLES[index],
         "question": problem,
         "inputs": inputs,
@@ -29,7 +43,7 @@ def assignment(key, seed):
 
 
 def packets(seed):
-    # Rotate order within each group of five. Both models and every condition
+    # Shuffle the ten questions in each block. Both models and every condition
     # see the same ordering. Origin does not determine eligibility.
     rng = Random(seed)
     blocks = {}
@@ -40,16 +54,17 @@ def packets(seed):
     return blocks
 
 
-def matrix(seed):
+def matrix(seed, *, multistep=False, astra_only=False):
     blocks = packets(seed)
     return {
         f"{model}-{arm}-{block}": {
+            "multistep": multistep,
             "model": model,
             "arm": arm,
             "block": block,
             "problems": problems,
         }
-        for model in TARGETS
+        for model in (("astra",) if astra_only else TARGETS)
         for arm in ARMS
         for block, problems in blocks.items()
     }
@@ -58,5 +73,5 @@ def matrix(seed):
 def packet(run, i):
     rows, truth = {}, {}
     for key, seeds in run["problems"].items():
-        rows[key], truth[key] = assignment(key, seeds[i])
+        rows[key], truth[key] = assignment(key, seeds[i], multistep=run["multistep"])
     return rows, truth
