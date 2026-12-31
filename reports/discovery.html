@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scientific process discovery · AeroAgentBench</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f5f7f8, #11191e);
+  --panel: light-dark(white, #19242b);
+  --ink: light-dark(#152f3e, #e8f0f5);
+  --muted: light-dark(#506573, #b2c3ce);
+  --rule: light-dark(#dce4e8, #354650);
+  --teal: light-dark(#00776f, #6fd6c1);
+  --ochre: light-dark(#945409, #f4bd77);
+  --tint: light-dark(#fbf6ed, #2b2825);
+}
+* { box-sizing: border-box }
+body {
+  margin: auto; max-width: 1020px; padding: clamp(14px, 3.3vw, 36px);
+  background: var(--paper); color: var(--ink); font: 14px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+header, .headline, .top, .legend, summary, nav { display: flex; align-items: center; gap: 12px }
+header, .top, .legend { justify-content: space-between; flex-wrap: wrap }
+header { font-size: 13px; font-weight: 650 }
+.brand { display: inline-flex; align-items: center; gap: 8px }
+svg, a { color: var(--teal) }
+a { text-underline-offset: 4px }
+h1, h2, h3, h4, p { margin: 0 }
+h1 { margin: 26px 0 4px; font-size: clamp(26px, 4.6vw, 42px); line-height: 1.15; letter-spacing: -.045em }
+h2 { font-size: 20px; letter-spacing: -.03em }
+h3 { font-size: 16px; letter-spacing: -.02em }
+h4 { margin: 16px 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+p, .stats, .legend, small, .score, footer { color: var(--muted) }
+p { margin: 4px 0 12px }
+section {
+  margin-top: 22px; padding: clamp(14px, 3vw, 28px); background: var(--panel);
+  border: 1px solid var(--rule); border-radius: 16px; scroll-margin: 14px;
+}
+article { padding: 18px 0; border-top: 1px solid var(--rule) }
+.headline h3, .name { flex: 1; min-width: 0 }
+.stats, .legend, small, footer { font-size: 13px }
+strong { font-size: 26px; font-weight: 650; line-height: 1.2; color: var(--ink); letter-spacing: -.04em }
+.stack { display: flex; height: 13px; margin: 10px 0; background: var(--rule); border-radius: 4px; overflow: hidden }
+.stack i { box-shadow: inset -1px 0 var(--panel) }
+.discovery { background: #12867d }
+.forecast { background: #478acb }
+.intervention { background: #9072bd }
+.review { background: #d7963b }
+.legend { gap: 5px 10px }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px }
+.legend b { color: var(--ink) }
+.drill { border-top: 1px solid var(--rule); padding-top: 21px; margin-top: 6px }
+.drill h3 { margin-top: 20px }
+details, .empty { border-top: 1px solid var(--rule) }
+summary { cursor: pointer; list-style: none; padding: 11px 4px; border-radius: 6px }
+summary::-webkit-details-marker { display: none }
+summary::before {
+  content: ""; width: 6px; height: 6px; border: solid currentColor;
+  border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-inline: 3px;
+}
+details[open] > summary::before { transform: rotate(45deg) }
+summary:hover, details[open] > summary { background: var(--paper) }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px }
+.name { font-weight: 600 }
+small { font-weight: 400; margin-left: 6px }
+.attempt summary b:last-child { text-align: right; min-width: 76px }
+.failed { color: light-dark(#ad342c, #ff998f) }
+.scroll { overflow-x: auto; margin: 6px 0 14px }
+table { border-collapse: collapse; width: 100%; font-size: 13px; white-space: nowrap }
+td, th { padding: 6px 5px; text-align: right; border-bottom: 1px solid var(--rule) }
+thead { color: var(--muted); font-size: 12px }
+th:first-child { text-align: left }
+td:last-child { color: var(--teal); font-weight: bold }
+#calibration { border-top: 3px solid var(--ochre) }
+.target, .result { color: var(--ochre); background: var(--tint); padding: 4px 9px; border-radius: 6px; font-size: 13px }
+.step small { display: block; margin: 0 }
+.step summary { padding-block: 14px }
+.step[open] { padding-bottom: 16px }
+.step[open] > summary { background: var(--tint) }
+.result { min-width: 126px; text-align: right }
+.result b { float: left }
+.scale {
+  position: relative; flex: 1.2; height: 10px; border-radius: 4px;
+  background: linear-gradient(to right, var(--rule) 45%, #d7963b 45% 55%, var(--rule) 55%);
+}
+.scale i {
+  position: absolute; top: 50%; transform: translate(-50%,-50%); border-radius: 50%;
+  width: 14px; height: 14px; background: var(--ink); border: 2px solid var(--panel);
+}
+.empty { padding-top: 12px }
+footer { margin-top: 18px }
+@media (max-width: 640px) {
+  .headline, .attempt summary { flex-wrap: wrap; gap: 4px 10px }
+  .stats { order: 1; width: 100% }
+  .attempt .stats { padding-left: 24px }
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)) }
+  .step > summary { display: grid; grid-template-columns: auto 1fr auto }
+  .scale { grid-area: 2 / 2 / 3 / 4 }
+  .result { min-width: 0; display: grid; text-align: center }
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="17" r="4"/><circle cx="15" cy="13" r="5.5"/>
+      <circle cx="8" cy="5" r="2.5"/><circle cx="22" cy="4" r="2"/>
+      <circle cx="21" cy="22" r="3"/>
+    </svg>
+    AeroAgentBench
+  </span>
+  <nav><a href="#evaluation">Evaluation</a><a href="#calibration">Calibration</a></nav>
+</header>
+<main>
+  <h1>Scientific process discovery</h1>
+  <p>Six noisy synthetic studies per attempt · Two reviewers from the same model family · Private report</p>
+  <section id="evaluation">
+    <h2>Evaluation means by model</h2>
+    <p>Scores range from 0 to 10. Review points average the two judges.
+       Judge gap is their mean absolute difference on scored cases (0–2).</p>
+    $evaluation
+  </section>
+  <section id="calibration">
+    <div class="top"><h2>Calibration path</h2><b class="target">Target 4.5–5.5</b></div>
+    <p>Each dot shows the round mean across attempts on a 0–10 scale.
+       The gold band marks the target. Calibration never contributes to evaluation means.</p>
+    $calibration
+  </section>
+</main>
+<footer>Attempts are grouped by block. Cases within an attempt share a run.
+  Model and harness effects cannot be separated. These comparisons are descriptive
+  and support no causal claims.</footer>
+</body>
+</html>
