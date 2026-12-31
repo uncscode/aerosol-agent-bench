@@ -1,5 +1,6 @@
 """Matched equilibrium activation, independent stationary point reference."""
 
+import math
 from math import expm1, log1p
 from random import Random
 
@@ -62,3 +63,21 @@ def packet(seed):
         data[key] = {"bins": bins, "ambient_pct": targets}
         truth[key] = {"wet_nm": wet, "critical_pct": crit, "eligible_cm3": counts}
     return {"constants": CONSTANTS, "studies": data}, truth
+
+
+def close(x, y):
+    return (
+        type(x) in (int, float) and 0 <= x < 1e100 and math.isclose(x, y, rel_tol=0.001)
+    )
+
+
+def evidence(events, arm, bin_data, s, wet):
+    found = [False, False]
+    for name, d, k, c, w in events:
+        if name == arm and close(d, bin_data["dry_nm"]) and close(k, bin_data["kappa"]):
+            if arm == "pypartmc":
+                found[0] |= close(c, s)
+                found[1] |= close(w, wet)
+            elif close(c, s) and close(w, wet):
+                return True
+    return all(found)

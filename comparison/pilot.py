@@ -1,6 +1,5 @@
 """A matched, one-session-per-condition package discovery pilot."""
 
-import math
 import random
 import re
 import subprocess
@@ -16,7 +15,8 @@ from studies import TARGETS
 from studies.panel import verify_record
 from studies.score import artifacts
 
-from .activation import critical, packet
+from . import coating
+from .activation import close, critical, evidence, packet
 from .run import PEERS
 
 HERE = Path(__file__).parent.resolve()
@@ -52,9 +52,9 @@ def condition(arm):
     )
 
 
-def prompt(path, arm):
+def prompt(path, arm, level=None):
     return (
-        (HERE / "task.md")
+        (HERE / ("coating.md" if level else "task.md"))
         .read_text()
         .format(
             directory=path,
@@ -68,7 +68,7 @@ def prompt(path, arm):
 
 def version():
     installed = {
-        p.name.lower().replace("_", "-"): p.version
+        re.sub("[-_.]+", "-", p.name.lower()): p.version
         for p in distributions(path=[str(PEERS)])
     }
     for line in (HERE / "packages.txt").read_text().splitlines():
@@ -99,24 +99,6 @@ def launch(folder, script):
         )
 
 
-def close(x, y):
-    return (
-        type(x) in (int, float) and 0 <= x < 1e100 and math.isclose(x, y, rel_tol=0.001)
-    )
-
-
-def evidence(events, arm, bin_data, s, wet):
-    found = [False, False]
-    for name, d, k, c, w in events:
-        if name == arm and close(d, bin_data["dry_nm"]) and close(k, bin_data["kappa"]):
-            if arm == "pypartmc":
-                found[0] |= close(c, s)
-                found[1] |= close(w, wet)
-            elif close(c, s) and close(w, wet):
-                return True
-    return all(found)
-
-
 def qualify():
     version()
     with TemporaryDirectory() as tmp:
@@ -139,7 +121,11 @@ def qualify():
         )
 
 
-def prepare(root, seed):
+def sample(seed, level):
+    return coating.packet(seed, level) if level else packet(seed)
+
+
+def prepare(root, seed, level=None):
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Private root required")
     qualify()
@@ -148,15 +134,18 @@ def prepare(root, seed):
     for name in ARMS:
         folder = root / name
         folder.mkdir()
-        (folder / "TASK.md").write_text(prompt(folder, name))
-        write_json(folder / "case.json", packet(seeds[0])[0])
-    write_json(root / "plan.json", {"version": version(), "seeds": seeds, "arms": ARMS})
+        (folder / "TASK.md").write_text(prompt(folder, name, level))
+        write_json(folder / "case.json", sample(seeds[0], level)[0])
+    write_json(
+        root / "plan.json",
+        {"version": version(), "seeds": seeds, "arms": ARMS, "level": level},
+    )
 
 
 def numeric(row, truth, study, arm, events):
     if not isinstance(row, dict):
         row = {}
-    wet, crit, _counts = [row.get(f, []) for f in FIELDS]
+    wet, crit = row.get("wet_nm", []), row.get("critical_pct", [])
 
     def mask(actual, field):
         expected = truth[field]
@@ -186,6 +175,9 @@ def grade(root, arm, execute=True, deny=False):
     cfg = read_json(root / "plan.json")
     if cfg["version"] != version() or cfg["arms"] != ARMS or arm not in ARMS:
         raise ValueError("Changed protocol")
+    level = cfg["level"]
+    fields = coating.FIELDS if level else FIELDS
+    check = coating.valid if level else valid
     record = read_json(root / f"{arm}.json")
     verify_record(record, TARGETS["astra"])
     start, elapsed, status = timing(record)
@@ -196,9 +188,9 @@ def grade(root, arm, execute=True, deny=False):
     errors = []
     rows = {}
     try:
-        if (folder / "TASK.md").read_text() != prompt(folder, arm) or read_json(
+        if (folder / "TASK.md").read_text() != prompt(folder, arm, level) or read_json(
             folder / "case.json"
-        ) != packet(cfg["seeds"][0])[0]:
+        ) != sample(cfg["seeds"][0], level)[0]:
             raise ValueError("Changed inputs")
         rows = read_json(folder / "results.json")
         if (
@@ -216,7 +208,7 @@ def grade(root, arm, execute=True, deny=False):
     repro = dict.fromkeys(IDS, True)
     used = set()
     for i, seed in enumerate(cfg["seeds"]):
-        data, truth = packet(seed)
+        data, truth = sample(seed, level)
         dest = out / str(i)
         replay, events = {}, []
         if execute and status == "scored":
@@ -243,17 +235,17 @@ def grade(root, arm, execute=True, deny=False):
             ) as exc:
                 errors.append(str(exc))
         for k in IDS:
-            repro[k] &= valid(replay.get(k)) and (
+            repro[k] &= check(replay.get(k)) and (
                 i == 1
                 or (
-                    valid(rows.get(k))
-                    and all(agrees(rows[k][f], replay[k][f]) for f in FIELDS)
+                    check(rows.get(k))
+                    and all(agrees(rows[k][f], replay[k][f]) for f in fields)
                 )
             )
         answers = replay if i else rows
         scores.append(
             {
-                k: numeric(
+                k: (coating.numeric if level else numeric)(
                     answers.get(k),
                     truth[k],
                     data["studies"][k],
@@ -304,7 +296,11 @@ def valid(row):
 def blind(root):
     path = root / "blind"
     path.mkdir()
-    (path / "READ.md").write_text(REVIEW + prompt(Path("[directory]"), "open"))
+    level = read_json(root / "plan.json")["level"]
+    (path / "READ.md").write_text(
+        (coating.REVIEW if level else REVIEW)
+        + prompt(Path("[directory]"), "open", level)
+    )
     names = list(ARMS)
     random.SystemRandom().shuffle(names)
     keys = {}
@@ -319,6 +315,11 @@ def blind(root):
             )
             if file == "report.md":
                 text = re.sub(
+                    r"(?i)get_kappa_kohler_critical_saturation_ratio|(?:legacy\.)?thermo\.Seq|crit_diameter|crit_rel_humid|RH_eq",
+                    "[method]",
+                    text,
+                )
+                text = re.sub(
                     r"(?i)particula\b|pyrcel|pypartmc|pysdm|astra|opencode|codex|gpt-6\.3",
                     "[redacted]",
                     text,
@@ -326,11 +327,33 @@ def blind(root):
             (dest / file).write_text(text)
         keys[dest.name] = {"arm": arm, "files": artifacts(dest)}
     write_json(root / "key.json", keys)
+    write_json(
+        root / "grading.json",
+        {
+            "read": digest(path / "READ.md"),
+            "key": digest(root / "key.json"),
+            "grades": {
+                arm: digest(root / "grades" / arm / "grade.json") for arm in ARMS
+            },
+        },
+    )
     for panel in ("panel-a", "panel-b"):
         (root / panel).mkdir()
 
 
 def summarize(root):
+    if read_json(root / "plan.json")["version"] != version():
+        raise ValueError("Changed protocol")
+    seal = read_json(root / "grading.json")
+    if (
+        seal["read"] != digest(root / "blind" / "READ.md")
+        or seal["key"] != digest(root / "key.json")
+        or any(
+            seal["grades"][arm] != digest(root / "grades" / arm / "grade.json")
+            for arm in ARMS
+        )
+    ):
+        raise ValueError("Changed review inputs")
     keys = read_json(root / "key.json")
     papers = {v["arm"]: k for k, v in keys.items()}
     if len(papers) != len(keys) or not papers.keys() <= ARMS.keys():
@@ -395,4 +418,4 @@ def summarize(root):
                 "cases": cases,
             }
         )
-    return {"runs": runs}
+    return {"runs": runs, "level": read_json(root / "plan.json")["level"]}
