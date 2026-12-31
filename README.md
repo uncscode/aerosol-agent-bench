@@ -28,6 +28,10 @@ competing mechanisms and intervention forecasts. Calibrate measurement
 difficulty separately, then compare matched blocks with numerical judges
 and two anonymous report reviews on a ten-point scale.
 
+The [timed Particula challenge](native/README.md) adds verified native process
+use, a ten-minute completion cutoff, separate replay timing and a breakdown
+of scientific accuracy, process discovery, package use, reproducibility and speed.
+
 ## Run the public checks
 
 Run from the repository root on Linux. On machines without the workstation's
