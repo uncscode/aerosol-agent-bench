@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from aeroagentbench.evaluation import ROOT, digest, environment, read_json, write_json
 from native.score import agrees, efficiency, first_native
 from native.session import IDS, timing, votes
-from studies import TARGETS
+from studies import MODELS, TARGETS
 from studies.panel import verify_record
 from studies.score import artifacts
 
@@ -128,9 +128,46 @@ def sample(seed, level):
 def prepare(root, seed, level=None):
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Private root required")
+    seeds = random.Random(seed).sample(range(2**50), 2)
+    _prepare(root, seeds, level, "astra", None)
+
+
+def match(root, source):
+    """Create a paired OpenCode attempt without exposing Astra submissions."""
+    if root.resolve().is_relative_to(ROOT.resolve()):
+        raise ValueError("Private root required")
+    original = read_json(source / "plan.json")
+    level = original.get("level")
+    seeds = original["seeds"]
+    current = version()
+    previous = original["version"]
+    required = ["run.py", "packages.txt", "coating.md" if level else "task.md"]
+    if (
+        original["arms"] != ARMS
+        or len(seeds) != 2
+        or seeds[0] == seeds[1]
+        or original.get("model", "astra") != "astra"
+        or any(previous[k] != current[k] for k in ("base", "overlay"))
+        or any(previous["files"][k] != current["files"][k] for k in required)
+    ):
+        raise ValueError("Incompatible environments, conditions or tasks")
+    for name in ARMS:
+        folder = source / name
+        verify_record(read_json(source / f"{name}.json"), TARGETS["astra"])
+        if (folder / "TASK.md").read_text() != prompt(folder, name, level):
+            raise ValueError("Original prompt drift")
+        for i, seed in enumerate(seeds):
+            case = sample(seed, level)[0]
+            if read_json(source / "grades" / name / str(i) / "case.json") != case or (
+                not i and read_json(folder / "case.json") != case
+            ):
+                raise ValueError("Unmatched replay inputs")
+    _prepare(root, seeds, level, "nemotron", digest(source / "plan.json"))
+
+
+def _prepare(root, seeds, level, model, paired_plan):
     qualify()
     root.mkdir(mode=0o700, parents=True)
-    seeds = random.Random(seed).sample(range(2**50), 2)
     for name in ARMS:
         folder = root / name
         folder.mkdir()
@@ -138,7 +175,14 @@ def prepare(root, seed, level=None):
         write_json(folder / "case.json", sample(seeds[0], level)[0])
     write_json(
         root / "plan.json",
-        {"version": version(), "seeds": seeds, "arms": ARMS, "level": level},
+        {
+            "version": version(),
+            "seeds": seeds,
+            "arms": ARMS,
+            "level": level,
+            "model": model,
+            "paired_plan": paired_plan,
+        },
     )
 
 
@@ -179,7 +223,7 @@ def grade(root, arm, execute=True, deny=False):
     fields = coating.FIELDS if level else FIELDS
     check = coating.valid if level else valid
     record = read_json(root / f"{arm}.json")
-    verify_record(record, TARGETS["astra"])
+    verify_record(record, TARGETS[cfg["model"]])
     start, elapsed, status = timing(record)
     folder = root / arm
     out = root / "grades" / arm
@@ -320,7 +364,7 @@ def blind(root):
                     text,
                 )
                 text = re.sub(
-                    r"(?i)particula\b|pyrcel|pypartmc|pysdm|astra|opencode|codex|gpt-6\.3",
+                    r"(?i)particula\b|pyrcel|pypartmc|pysdm|astra|nemotron|opencode|codex|gpt-6\.3|KappaKoehler",
                     "[redacted]",
                     text,
                 )
@@ -342,7 +386,8 @@ def blind(root):
 
 
 def summarize(root):
-    if read_json(root / "plan.json")["version"] != version():
+    cfg = read_json(root / "plan.json")
+    if cfg["version"] != version():
         raise ValueError("Changed protocol")
     seal = read_json(root / "grading.json")
     if (
@@ -364,7 +409,7 @@ def summarize(root):
     threads = set()
     for arm in [*panels, *ARMS]:
         meta = read_json(root / f"{arm}.json")
-        verify_record(meta, TARGETS["astra"])
+        verify_record(meta, TARGETS["astra" if arm in panels else cfg["model"]])
         if not meta["thread"] or meta["thread"] in threads:
             raise ValueError("Missing or repeated thread")
         threads.add(meta["thread"])
@@ -411,6 +456,8 @@ def summarize(root):
         runs.append(
             {
                 "condition": ARMS[arm],
+                "provider": meta["provider"],
+                "executed_model": meta["executedModel"],
                 "status": g["status"],
                 "used": g["used"],
                 "elapsed_s": g["elapsed_s"],
@@ -418,4 +465,9 @@ def summarize(root):
                 "cases": cases,
             }
         )
-    return {"runs": runs, "level": read_json(root / "plan.json")["level"]}
+    return {
+        "runs": runs,
+        "level": cfg["level"],
+        "model": MODELS[cfg["model"]],
+        "paired_plan": cfg["paired_plan"],
+    }

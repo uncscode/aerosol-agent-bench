@@ -113,6 +113,11 @@ def render(data, audit=""):
         header = header.replace(
             "Astra on Codex", f"Coating level {int(data['level'])} · Astra on Codex"
         )
+    if data.get("model") == "Nemotron 3.5 Lightning":
+        label = "Nemotron 3.5 Lightning on OpenCode"
+        if any(not run.get("executed_model") for run in runs):
+            label += " (requested model, execution unconfirmed)"
+        header = header.replace("Astra on Codex", label)
     rows = []
     details = []
     for run in runs:
