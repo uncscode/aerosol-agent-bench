@@ -1,0 +1,17 @@
+[project]
+name = "aeroagentbench"
+version = "0.1.0"
+description = "Local replay and scientific evaluation of aerosol modeling submissions"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "particula==0.6.0",
+    "numpy>=2",
+    "matplotlib>=3.10",
+    "pillow>=11",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
