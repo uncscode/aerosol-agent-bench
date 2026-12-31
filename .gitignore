@@ -1,0 +1,8 @@
+.codegraph/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.artifacts/
+*.egg-info/
+.private/
