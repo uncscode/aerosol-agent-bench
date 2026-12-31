@@ -3,6 +3,7 @@
 import inspect
 import random
 import re
+import secrets
 import subprocess
 import sys
 
@@ -135,10 +136,18 @@ def replay(path, folder, data):
     return read_json(path / "results.json"), read_json(path / "events.json")
 
 
+def numeric_answers(row, fields):
+    if not isinstance(row, dict):
+        return {}
+    return {
+        k: row[k]
+        for k in fields
+        if type(row.get(k)) in (int, float) and abs(row[k]) < 1e100
+    }
+
+
 def complete(row, ref):
-    return isinstance(row, dict) and all(
-        type(row.get(k)) in (int, float) and abs(row[k]) < 1e100 for k in ref
-    )
+    return len(numeric_answers(row, ref)) == len(ref)
 
 
 def accuracy(row, ref):
@@ -203,9 +212,10 @@ def grade(root, name, execute=True):
     (base, first, ref), (fresh, second, variant) = attempts
     cases = {}
     for key, truth in ref.items():
-        a = submitted.get(key) if status == "scored" else None
+        a = numeric_answers(submitted.get(key), truth) if status == "scored" else {}
         b = base.get(key)
-        c = fresh.get(key) if status == "scored" else None
+        # Keep the full denominator, but only score fresh fields attempted originally.
+        c = numeric_answers(fresh.get(key), a)
         repro = (
             complete(a, truth)
             and complete(b, truth)
@@ -225,13 +235,7 @@ def grade(root, name, execute=True):
             "reproducibility": int(repro),
             "efficiency": efficiency(elapsed) if repro and science == 4 else 0,
             "calls": calls if repro else [],
-            "review": bool(
-                status == "scored"
-                and isinstance(a, dict)
-                and a
-                and isinstance(report, str)
-                and report.strip()
-            ),
+            "review": bool(a and isinstance(report, str) and report.strip()),
         }
     if files(folder) != snapshot:
         raise ValueError("Changed submission")
@@ -274,9 +278,11 @@ def blind(root, block):
         if set(audit) != {k for k, c in grade["cases"].items() if c["review"]}:
             raise ValueError("Audit every reviewable submission")
         seal[name] = [digest(grade_path(root, name)), digest(audit_path)]
+        tasks, _ = packet(run, 0)
         for key, case in grade["cases"].items():
             classify(case, audit.get(key))
             if case["review"]:
+                answer = read_json(root / name / "results.json")[key]
                 report = read_json(root / name / "report.json")[key]
                 report = re.sub(
                     r"(?i)particula\b|pyrcel|pypartmc|pysdm|nemotron|astra|codex|opencode|gpt-6\.3",
@@ -289,24 +295,29 @@ def blind(root, block):
                         name,
                         key,
                         {
-                            "task": read_json(root / name / "case.json")[key],
-                            "answer": read_json(root / name / "results.json")[key],
+                            "task": tasks[key],
+                            "answer": numeric_answers(answer, tasks[key]["outputs"]),
                             "report": report,
                         },
                     )
                 )
     random.SystemRandom().shuffle(items)
+    nonce = secrets.token_hex(8)
+    papers = {}
+    ids = {}
+    for i, (name, key, row) in enumerate(items):
+        paper = f"P{block}-{nonce}-{i:03}"
+        papers[paper] = row
+        ids[paper] = [name, key]
     dest.mkdir()
     (dest / "READ.md").write_text(REVIEW)
-    write_json(
-        dest / "papers.json", {f"P{i:03}": row for i, (_, _, row) in enumerate(items)}
-    )
+    write_json(dest / "papers.json", papers)
     write_json(
         root / f"key-{block}.json",
         {
             "grades": seal,
             "papers": digest(dest / "papers.json"),
-            "ids": {f"P{i:03}": [n, k] for i, (n, k, _) in enumerate(items)},
+            "ids": ids,
         },
     )
     for judge in "ab":

@@ -44,6 +44,22 @@ def test_fifty_different_problems_without_an_assigned_package_in_the_prompt():
     assert len(titles) == 50
 
 
+def record(root, name, model):
+    write_json(
+        root / f"{name}.json",
+        {
+            "thread": name,
+            "provider": "codex-t3" if model == "astra" else "opencode",
+            "model": TARGETS[model],
+            "executedModel": None,
+            "elapsed_s": 90,
+            "startedAt": "2026-01-01T00:00:00Z",
+            "completedAt": "2026-01-01T00:01:30Z",
+            "outcome": "completed",
+        },
+    )
+
+
 def test_export_and_grading(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "qualify", lambda: None)
     monkeypatch.setattr(session, "fingerprints", dict)
@@ -103,6 +119,71 @@ def test_missing_and_invalid_answers():
     assert session.accuracy([], {"x": 1}) == 0
 
 
+def test_fresh_credit_and_blind_answers_require_submitted_numbers(
+    tmp_path, monkeypatch
+):
+    root = tmp_path / "matrix"
+    monkeypatch.setattr(session, "qualify", lambda: None)
+    monkeypatch.setattr(session, "fingerprints", dict)
+    session.prepare(root, 123)
+    runs = session.plan(root)
+    name = "astra-general-1"
+    folder = root / name
+    truth = catalog.packet(runs[name], 0)[1]
+    partial, wrong, *rest = truth
+    first, second, *_ = truth[partial]
+    wrong_field = next(iter(truth[wrong]))
+    submitted = {
+        partial: {
+            first: truth[partial][first],
+            second: "identity",
+            "author": "identity",
+            "extra": 1,
+        },
+        wrong: {wrong_field: -1e90},
+    }
+    for key, invalid in zip(rest, [True, "identity", 10**400, None, [], {}]):
+        submitted[key] = {next(iter(truth[key])): invalid}
+    submitted[rest[-2]] = {"author": "identity"}
+    # The final problem has no submitted row at all.
+    write_json(folder / "results.json", submitted)
+    write_json(folder / "report.json", {k: "Astra example" for k in truth})
+    (folder / "solution.py").write_text("pass")
+
+    def replay(path, folder, data):
+        return catalog.packet(runs[name], int(path.name))[1], {"imports": []}
+
+    monkeypatch.setattr(session, "replay", replay)
+    for attempt, run in runs.items():
+        if run["block"] != "1":
+            continue
+        record(root, attempt, run["model"])
+        session.grade(root, attempt)
+        audit = (
+            {k: ["hand", "fixture"] for k in (partial, wrong)}
+            if attempt == name
+            else {}
+        )
+        write_json(session.grade_path(root, attempt).with_name("methods.json"), audit)
+
+    cases = read_json(session.grade_path(root, name))["cases"]
+    assert cases[partial]["science"] == pytest.approx(4 / len(truth[partial]))
+    assert cases[wrong]["science"] == pytest.approx(2 / len(truth[wrong]))
+    assert all(cases[k]["science"] == 0 and not cases[k]["review"] for k in rest)
+    assert all(
+        not case["reproducibility"] and not case["efficiency"]
+        for case in cases.values()
+    )
+    session.blind(root, "1")
+    papers = read_json(root / "review-1" / "papers.json")
+    ids = read_json(root / "key-1.json")["ids"]
+    assert {ids[p][1]: paper["answer"] for p, paper in papers.items()} == {
+        partial: {first: truth[partial][first]},
+        wrong: {wrong_field: -1e90},
+    }
+    assert all(paper["report"] == "[masked] example" for paper in papers.values())
+
+
 def test_method_audit_requires_replay_and_excludes_unverified_credits():
     from problems.methods import categories, classify
 
@@ -142,21 +223,6 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
     session.prepare(root, 456)
     runs = session.plan(root)
 
-    def record(name, model):
-        write_json(
-            root / f"{name}.json",
-            {
-                "thread": name,
-                "provider": "codex-t3" if model == "astra" else "opencode",
-                "model": TARGETS[model],
-                "executedModel": None,
-                "elapsed_s": 90,
-                "startedAt": "2026-01-01T00:00:00Z",
-                "completedAt": "2026-01-01T00:01:30Z",
-                "outcome": "completed",
-            },
-        )
-
     def replay(path, folder, data):
         run = runs[folder.name]
         return catalog.packet(run, int(path.name))[1], {"imports": [], "calls": {}}
@@ -164,7 +230,7 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "replay", replay)
     for name, run in runs.items():
         folder = root / name
-        record(name, run["model"])
+        record(root, name, run["model"])
         write_json(folder / "results.json", catalog.packet(run, 0)[1])
         write_json(
             folder / "report.json", {k: "secret report" for k in run["problems"]}
@@ -181,7 +247,7 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
         assert len(papers) == 120
         for j in "ab":
             panel = f"panel-{block}-{j}"
-            record(panel, "astra")
+            record(root, panel, "astra")
             write_json(
                 root / panel / "ratings.json", {p: [1, "complete"] for p in papers}
             )
@@ -191,6 +257,15 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
     assert "secret report" not in html and "Handwritten physics" in html
     with pytest.raises(ValueError):
         render(records[:-1])
+    first = root / "panel-1-a" / "ratings.json"
+    second = root / "panel-2-a" / "ratings.json"
+    a, b = first.read_bytes(), second.read_bytes()
+    first.write_bytes(b)
+    second.write_bytes(a)
+    with pytest.raises(ValueError, match="Incomplete panel"):
+        session.summary(root)
+    first.write_bytes(a)
+    second.write_bytes(b)
     (root / "grades" / "astra-open-1" / "methods.json").write_text("{}")
     with pytest.raises(ValueError, match="Changed grades"):
         session.summary(root)

@@ -124,7 +124,7 @@ def test_coating_volume_and_forecast_consistency():
     assert 3 < coating.numeric(row, alternate, study, "open", [])[0] < 4
 
 
-def record(root, arm, seconds=90):
+def record(root, arm, seconds=90, outcome="completed"):
     t = datetime(2026, 1, 1, tzinfo=UTC)
     write_json(
         root / f"{arm}.json",
@@ -133,7 +133,7 @@ def record(root, arm, seconds=90):
             "model": TARGETS["astra"],
             "provider": "codex-t3",
             "executedModel": TARGETS["astra"],
-            "outcome": "completed",
+            "outcome": outcome,
             "elapsed_s": seconds,
             "startedAt": t.isoformat(),
             "completedAt": (t + timedelta(seconds=seconds)).isoformat(),
@@ -153,14 +153,32 @@ def test_match_requires_si_plan_and_replay_packets(tmp_path, monkeypatch, level)
     }
     monkeypatch.setattr(pilot, "version", lambda: version)
     monkeypatch.setattr(pilot, "qualify", lambda: None)
+    monkeypatch.setattr(pilot, "launch", lambda *_: pytest.fail("Unexpected replay"))
     pilot.prepare(source, 123, level)
     plan = read_json(source / "plan.json")
     for arm in pilot.ARMS:
-        record(source, arm)
+        timeout = arm == "open"
+        skipped = arm == "general"
+        record(
+            source,
+            arm,
+            seconds=601 if timeout else 90,
+            outcome="completed" if timeout or skipped else "failed",
+        )
+        folder = source / arm
+        (folder / "solution.py").write_text("# do not run")
+        (folder / "report.md").write_text("Public fixture")
+        write_json(folder / "results.json", pilot.sample(plan["seeds"][0], level)[1])
+        pilot.grade(source, arm, execute=not skipped)
+        grade = read_json(source / "grades" / arm / "grade.json")
+        assert grade["status"] == (
+            "timeout" if timeout else "scored" if skipped else "failed"
+        )
+        assert not any(grade["repro"].values())
         for i, seed in enumerate(plan["seeds"]):
             dest = source / "grades" / arm / str(i)
-            dest.mkdir(parents=True)
-            write_json(dest / "case.json", pilot.sample(seed, level)[0])
+            assert read_json(dest / "case.json") == pilot.sample(seed, level)[0]
+            assert not (dest / "solution.py").exists()
     pilot.match(paired, source)
     other = read_json(paired / "plan.json")
     assert other["schema"] == plan["schema"] == pilot.SCHEMA

@@ -263,10 +263,11 @@ def grade(root, arm, execute=True, deny=False):
     for i, seed in enumerate(cfg["seeds"]):
         data, truth = sample(seed, level)
         dest = out / str(i)
+        # Matching requires both original packets even when no replay runs.
+        dest.mkdir()
+        write_json(dest / "case.json", data)
         replay, events = {}, []
         if execute and status == "scored":
-            dest.mkdir()
-            write_json(dest / "case.json", data)
             (dest / "solution.py").write_bytes((folder / "solution.py").read_bytes())
             try:
                 launch(dest, "solution.py")
