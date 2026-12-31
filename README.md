@@ -106,6 +106,28 @@ dev-run light -- .venv/bin/python -m aeroagentbench suite summary "$batch"
   failed, invalid or missing submission or infrastructure problem. Exit 2
   signals a command or configuration error.
 
+## Inspect a private evaluation dashboard
+
+From the repository root, build a local HTML snapshot after recording,
+judging or reviewing agent submissions.
+
+```bash
+dev-run light -- .venv/bin/python reports/dashboard.py "$batch"
+```
+
+Open `dashboard.html` inside the batch directory. Filter by family, sort
+attempts or select a row for review notes, replay checks and local evidence
+links. Rebuild to refresh. The generator reads the validated suite summary
+and does not execute submissions. It rejects fixture batches. The snapshot
+includes private review text and must stay outside public Git and CI.
+
+The default chart shows recorded agent durations. For a timeline, save T3's
+timezone-aware `startedAt` and `completedAt` in an optional `telemetry.json`
+next to each `run.json`. Include the case ID as `key`, the same `thread`
+link and `executedModel`. The chart uses concurrent intervals only when all
+recorded durations have matching metadata. Timing metadata is supplemental
+and has no effect on grades. A timeline span includes gaps between launches.
+
 ## Scientific checks and review
 
 **Dilution.** The [default input](tasks/dilution/cases/01.json) uses a
