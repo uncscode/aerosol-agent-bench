@@ -14,7 +14,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;whit
 th,td{text-align:right;padding:10px 8px;border-bottom:1px solid #e9eef2}
 th{font-size:12px;color:#4c6375}td:first-child,th:first-child{text-align:left}
 td:first-child{font-weight:550;white-space:normal;min-width:145px}
-select{max-width:95%;font:inherit;padding:7px 12px;margin:3px 9px 3px 3px;border-radius:6px;border:1px solid #aebfc8;background:white;color:inherit}
+label{display:inline-block;max-width:100%}select{max-width:95%;font:inherit;padding:7px 12px;margin:3px 9px 3px 3px;border-radius:6px;border:1px solid #aebfc8;background:white;color:inherit}
 .m{display:inline-block;width:100px;vertical-align:middle;background:#edf2f4;border-radius:5px;margin-right:9px}
 i{display:block;height:10px;border-radius:5px;background:#137c73}.n{background:#6454b6}
 details{margin:14px 0}summary{font-weight:650;cursor:pointer}
@@ -30,7 +30,11 @@ These results compare configurations, including their harnesses.</p>
 <p id="telemetry"></p>
 <section><h2>Matched scores</h2>
 <p>Means out of 10. Each problem has equal weight. Timeout counts refer to sessions.</p>
-<div id="main"></div></section>
+<div id="main"></div>
+<details><summary>Timing and replay by session</summary>
+<p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
+A dash indicates missing timing. Late sessions score zero and do not measure numerical accuracy.</p>
+<div id="sessions"></div></details></section>
 <section><h2>Calculation methods</h2>
 <label>Tool condition <select id="condition"><option value="">All conditions</option></select></label>
 <div id="method"></div>
@@ -73,8 +77,7 @@ function bar(value,model){
  meter.append(fill);box.append(meter,value.toFixed(2));return box
 }
 const arms=Object.entries(d.conditions),models=Object.keys(d.models);
-options('problem',Object.fromEntries(Object.keys(d.titles).map(key=>[key,key+' · '+d.titles[key]])));
-el('problem').append(...Array.from(el('problem').options).slice(1).sort((a,b)=>a.value.localeCompare(b.value)));
+for(const key of Object.keys(d.titles).sort())el('problem').add(new Option(key+' · '+d.titles[key],key));
 options('condition',d.conditions);options('filter',d.methods);options('model',d.models);
 el('telemetry').textContent=d.unknown+' of 60 sessions lack confirmation of the executed model.';
 const topRows=arms.map(([arm,label])=>{
@@ -86,6 +89,13 @@ const all=models.map(m=>d.rows.filter(x=>x.model===m));
 topRows.push(['All conditions',...all.map((x,i)=>bar(mean(x),models[i])),(mean(all[0])-mean(all[1])).toFixed(2),
  ...all.map(x=>new Set(x.filter(r=>r.status==="timeout").map(r=>r.arm+r.block)).size)]);
 table('main',['Condition','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
+const sessions=[];
+for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
+ const rows=d.rows.filter(r=>r.arm===arm&&r.model===m&&Number(r.block)===b),first=rows[0];
+ sessions.push([label,b,d.models[m],first.status,first.elapsed_s===null?'—':first.elapsed_s.toFixed(1),
+ rows.filter(x=>x.replay).length,rows.filter(x=>x.reviews.length===2).length,mean(rows).toFixed(2)])
+}
+table('sessions',['Tool','Block','Model','Status','Elapsed (s)','Replayed','Reviewed','Mean / 10'],sessions);
 function update(){
  const selected=d.rows.filter(x=>!el('condition').value||x.arm===el('condition').value);
  table('method',['Method','Astra / 10','n','Nemotron / 10','n'],Object.entries(d.methods).map(([k,label])=>
