@@ -32,6 +32,10 @@ The [timed Particula challenge](native/README.md) adds verified native process
 use, a ten-minute completion cutoff, separate replay timing and a breakdown
 of scientific accuracy, process discovery, package use, reproducibility and speed.
 
+The [matched activation pilot](docs/comparison.md) compares four named packages,
+an open-choice condition and general Python on equilibrium activation and
+noisy coating inference. It uses an optional dependency overlay.
+
 ## Run the public checks
 
 Run from the repository root on Linux. On machines without the workstation's

@@ -1,11 +1,13 @@
 """Render the private activation pilot as a standalone, offline report."""
 
 import argparse
+import math
 from html import escape
 from pathlib import Path
 from statistics import mean
 
 from aeroagentbench.evaluation import read_json
+from comparison import coating
 from comparison.pilot import ARMS, IDS, PACKAGES
 
 HEADER = """<!doctype html><html lang="en"><meta charset="utf-8">
@@ -26,7 +28,7 @@ meter{width:110px;margin-right:12px;vertical-align:middle}
 <p>Astra on Codex · Six matched studies and one fresh replay per condition.
 Each condition has one timed session. Use this pilot to check feasibility.
 It cannot establish a package ranking.</p>
-<section><table><thead><tr><th>Condition</th><th>Common / 8</th><th>Science / 4</th>
+<section><table><thead><tr><th>Condition</th><th>Scaled / 10</th><th>Science / 4</th>
 <th>Native / 2</th><th>Assigned / 10</th><th>First call</th><th>Session</th></tr></thead><tbody>"""
 
 
@@ -38,10 +40,79 @@ def duration(seconds):
     return "—" if seconds is None else f"{seconds:.1f} s"
 
 
-def render(data):
+def residual(study, i, core, coat):
+    """Squared log errors. All bins have the same known observation variance."""
+    return sum(
+        (
+            math.log(
+                coating.critical(**coating.coated(study["dry_nm"][i], core, coat, f))[1]
+            )
+            - math.log(study[label + "_pct"][i])
+        )
+        ** 2
+        for label, f in (("initial", 0), ("sample", study["sample"]))
+    )
+
+
+def optimum(study):
+    # Conditional on the shared coating, each bin can be fitted independently.
+    return min(
+        sum(min(residual(study, i, k, c) for k in coating.CORE) for i in range(3))
+        for c in coating.COAT
+    )
+
+
+def best_fit(study, row, best):
+    return coating.valid(row) and math.isclose(
+        sum(residual(study, i, k, row["coat"]) for i, k in enumerate(row["core"])),
+        best,
+        abs_tol=1e-8,
+        rel_tol=1e-6,
+    )
+
+
+def diagnostic(root, runs):
+    """Post-hoc fit audit. Do not change any grade or export observations."""
+    counts = []
+    for name, arm in ARMS.items():
+        run = next(r for r in runs if r["condition"] == arm)
+        hits = 0
+        for index in (0, 1):
+            folder = root / "grades" / name / str(index)
+            if run["status"] != "scored" or not (folder / "results.json").is_file():
+                continue
+            try:
+                rows = read_json(folder / "results.json")
+                data = read_json(folder / "case.json")
+            except ValueError:
+                continue
+            if isinstance(rows, dict):
+                hits += sum(
+                    best_fit(study, rows.get(key), optimum(study))
+                    for key, study in data["studies"].items()
+                )
+        counts.append(f"<li>{escape(arm)} · {hits} / 12</li>")
+    return (
+        """<h2>Did the fit maximize likelihood?</h2><p>Separate diagnostic on the two replays.
+    A best fit can still miss the true forecast when observations are noisy.
+    Each missing fit counts as unverified. This check does not change scores.</p><ul>"""
+        + "".join(counts)
+        + "</ul>"
+    )
+
+
+def render(data, audit=""):
     runs = data["runs"]
     if sorted(r["condition"] for r in runs) != sorted(ARMS.values()):
         raise ValueError("Expected one run per condition")
+    header = HEADER
+    if data.get("level"):
+        header = header.replace(
+            "Which particles can activate?", "Can noisy scans predict coating effects?"
+        )
+        header = header.replace(
+            "Astra on Codex", f"Coating level {int(data['level'])} · Astra on Codex"
+        )
     rows = []
     details = []
     for run in runs:
@@ -60,7 +131,7 @@ def render(data):
         native = mean(c["package"] for c in cases) if named else None
         total = mean(c["total"] for c in cases) if named else None
         rows.append(f"""<tr><td>{escape(name)}</td>
-        <td><meter min="0" max="8" value="{common}"></meter><strong>{common:.2f}</strong></td>
+        <td><meter min="0" max="8" value="{common}"></meter><strong>{1.25 * common:.2f}</strong></td>
         <td>{science:.2f}</td><td>{number(native)}</td><td>{number(total)}</td>
         <td>{duration(run["first_native_s"])}</td><td>{duration(run["elapsed_s"])}</td></tr>""")
         imports = escape(", ".join(run["used"]) or "none observed")
@@ -88,15 +159,16 @@ def render(data):
             )
         details.append(detail + "</table></details>")
     return (
-        HEADER
+        header
         + "".join(rows)
         + """</tbody></table></section>
-    <p>Compare conditions on the eight common points. Only named packages can earn two
+    <p>Scaled scores convert the eight common points to ten. The assigned score uses the unscaled sum plus native credit. Only named packages can earn two
     more points for verified native use. A dash indicates no observed timestamp.
     First call includes probes. Session time includes setup and tools. Over 600 s earns zero.</p>
     <h2>Study scores</h2><p>Two independent reviewers each contribute up to one point.
     Speed credit requires complete scientific accuracy and reproducibility.</p>"""
         + "".join(details)
+        + audit
         + """
     <p>Local virtual environment without agent isolation. PyCHAM is outside this pilot
     pending verification of comparable physics. No score is assigned to it.</p></body></html>"""
@@ -107,6 +179,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     root = parser.parse_args().root
-    html = render(read_json(root / "summary.json"))
+    data = read_json(root / "summary.json")
+    html = render(data, diagnostic(root, data["runs"]) if data.get("level") else "")
     with (root / "dashboard.html").open("x") as stream:
         stream.write(html)
