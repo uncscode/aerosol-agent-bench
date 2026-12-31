@@ -257,6 +257,21 @@ def test_all_600_scores_and_review_bindings(tmp_path, monkeypatch):
     assert "secret report" not in html and "Handwritten physics" in html
     with pytest.raises(ValueError):
         render(records[:-1])
+    outage = {
+        ("nemotron", "open", "1"): "quota exhausted",
+        ("nemotron", "general", "4"): "not launched",
+    }
+    partial = [r for r in records if (r["model"], r["arm"], r["block"]) not in outage]
+    with pytest.raises(ValueError):
+        render(partial)
+    with pytest.raises(ValueError):
+        render(records, unavailable=outage)
+    provisional = render(partial, unavailable=outage)
+    payload = json.loads(provisional.split('id="data">')[1].split("</script>")[0])
+    assert payload["unknown"] == 58
+    assert len(payload["rows"]) == 600
+    assert sum(r["score"] is None for r in payload["rows"]) == 20
+    assert all(r["method"] is None for r in payload["rows"] if r["score"] is None)
     first = root / "panel-1-a" / "ratings.json"
     second = root / "panel-2-a" / "ratings.json"
     a, b = first.read_bytes(), second.read_bytes()

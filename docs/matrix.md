@@ -98,3 +98,15 @@ of ten. Missing answers and timeouts contribute zero to overall means.
 Method groups are descriptive and can cover different problems. Ten answers
 share a clock and script. Treat a block as a cluster when analyzing differences.
 The model and harness vary together and provider routing can be unconfirmed.
+
+### Provider interruptions
+
+Keep the completed study CLI strict. For an interim view, the reporting
+function `reports.matrix.render` accepts an explicit `unavailable` mapping
+from (model, condition, block) to `quota exhausted` or `not launched`.
+Supply only verified available rows and retain supporting provider records
+privately. A gap must cover an entire session and cannot replace a supplied
+result. The view labels gaps and counts available attempts. It compares
+only matched condition and problem pairs, and shows all available means in
+a separate table. Coverage gaps can bias these descriptive comparisons.
+Never count an ordinary timeout as a provider interruption.
