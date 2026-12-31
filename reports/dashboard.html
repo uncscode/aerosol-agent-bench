@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeroAgentBench · Evaluation dashboard</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#192635,#e6eaf2));--sub:var(--muted-foreground,light-dark(#546375,#abb6c6));--line:var(--border,light-dark(#dce3ea,#36404e));--paper:var(--card,light-dark(#f7f9fc,#1b2330));--blue:light-dark(#0077ac,#65c6f1);--purple:light-dark(#7355bb,#b299ff);--amber:light-dark(#b2610b,#f6b55d);--good:light-dark(#077456,#4ad7ae);--bad:light-dark(#b42d36,#ff8c98);--r:var(--radius,12px);--mono:var(--font-mono,ui-monospace,monospace)}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1000px;font:14px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--ink);font-variant-numeric:tabular-nums}
+header,.bar,.legend,.keys,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+header{padding-block:10px 15px}
+.brand{font-size:15px;font-weight:700;letter-spacing:-.4px;display:flex;align-items:center;gap:8px}
+.brand svg{color:var(--blue)}
+.meta,small,.foot{color:var(--sub);font-size:12px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding-block:17px;gap:14px}
+.metric{display:grid;gap:1px}
+.metric strong{font-size:clamp(23px,4vw,33px);letter-spacing:-1.3px;font-weight:600;line-height:1.25}
+.metric span{font-size:13px;font-weight:550}
+.pass{color:var(--good)}.fail{color:var(--bad)}
+h2,h3,p{margin:0}
+h2{font-size:17px;letter-spacing:-.45px}h3{font-size:15px}
+.bar{margin:20px 0 10px}
+button,select{color:inherit;background:none;border:1px solid var(--line);font:inherit;cursor:pointer;border-radius:7px}
+select{font-size:12px;padding:5px;max-width:100%}
+option{background:var(--paper)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.legend{gap:6px;margin-bottom:11px}
+.legend button{padding:5px 9px;font-size:12px;display:flex;gap:6px;align-items:center}
+.legend [aria-pressed=true]{background:var(--ink);color:var(--background,light-dark(white,#121c28));border-color:var(--ink)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.row{display:grid;grid-template-columns:115px 1fr 52px 91px;align-items:center;gap:10px;text-align:left;width:100%;font-size:12px;line-height:1.25;padding:5px 4px;border:0}
+.row .id{font-family:var(--mono);font-size:11.5px}
+.row>*:nth-child(n+3){text-align:right}
+.row:hover,.row[aria-pressed=true]{background:color-mix(in srgb,var(--c) 11%,transparent)}
+.row[aria-pressed=true] .id{font-weight:700}
+.track{height:16px;position:relative;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/25% 100%;border-right:1px solid var(--line)}
+.block{height:10px;position:absolute;top:3px;border-radius:3px;background:var(--c)}
+.axis{color:var(--sub);font-size:11px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.ticks{display:flex;justify-content:space-between}
+.detail{padding:16px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line);margin-top:12px}
+.detail h3{display:flex;align-items:center;gap:8px}
+.detail p{margin-block:8px;font-size:13px;overflow-wrap:anywhere}
+.keys{font-family:var(--mono);font-size:11px;gap:5px 14px;color:var(--sub)}
+.foot{margin-block:14px;line-height:1.6}
+a{font-size:12px;color:var(--blue)}
+#rows{max-height:780px;overflow:auto}
+@media(max-width:540px){.metrics{grid-template-columns:1fr 1fr}.row{grid-template-columns:90px 1fr 42px 54px;gap:4px;font-size:11px}.row .id{font-size:10px}.ticks span:nth-child(even){display:none}.legend button{padding:5px 6px}.legend{gap:4px}.meta{font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg width="26" height="25" viewBox="0 0 26 25" fill="currentColor" aria-hidden="true"><circle cx="12" cy="13" r="6"/><circle cx="4" cy="5" r="3"/><circle cx="22" cy="6" r="3.5"/><circle cx="21" cy="20" r="2.5"/><circle cx="5" cy="21" r="2"/></svg>AeroAgentBench</div><div class="meta" id="meta"></div></header>
+<div class="metrics" id="metrics"></div>
+<section aria-label="Attempt runtimes">
+<div class="bar"><h2 id="chart"></h2><select aria-label="Sort attempts" id="order"><option value="start">Start order</option><option value="elapsed">Longest first</option><option value="id">Case ID</option><option value="outcome">Exceptions first</option></select></div>
+<div class="legend" id="filters" aria-label="Filter family"></div>
+<div class="row axis"><span>Case</span><div class="ticks" id="ticks"></div><span>Agent</span><span>Review</span></div>
+<div id="rows"></div>
+</section>
+<section class="detail" id="detail" aria-label="Selected case" aria-live="polite"></section>
+<p class="foot" id="foot"></p>
+<script type="application/json" id="data">__SUITE_DATA__</script>
+<script>
+const data=JSON.parse(document.querySelector('#data').textContent), all=data.runs;
+const el=id=>document.getElementById(id);
+function add(parent,tag,text,cls=''){const x=document.createElement(tag); x.className=cls; x.textContent=text; parent.append(x);return x}
+const names={dilution:'Dilution',inference:'Inference',lognormal:'Lognormal'};
+const colors={dilution:'var(--blue)',inference:'var(--purple)',lognormal:'var(--amber)'};
+const display=r=>all.some(x=>!x.id.endsWith('-r001'))?r.id:r.case_id;
+const family=r=>r.case_id.split('-')[0], count=(a,f)=>a.filter(f).length;
+const fmt=x=>Number.isFinite(x)?x.toFixed(1)+'s':'—';
+const clock=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+const times=all.map(r=>r.elapsed).filter(Number.isFinite).sort((a,b)=>a-b);
+const median=times.length?(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2:null;
+const timed=all.filter(r=>Number.isFinite(r.start)&&Number.isFinite(r.elapsed));
+const timeline=timed.length===times.length&&timed.length>0;
+const zero=Math.min(...timed.map(r=>r.start));
+const duration=Math.max(...timed.map(r=>r.start+r.elapsed))-zero;
+const peak=Math.max(...timed.map(r=>count(timed,o=>o.start<=r.start&&o.start+o.elapsed>r.start)));
+const scale=4*Math.max(1,Math.ceil((timeline?duration:Math.max(0,...times))/4));
+const replay=all.flatMap(r=>r.replays||[]);
+const models=[...new Set(all.map(r=>r.model).filter(Boolean))];
+const providers=[...new Set(all.map(r=>r.provider).filter(Boolean))];
+el('meta').textContent=[providers.join(', ')||'T3',models.join(', ')||'Model unavailable','Python '+data.python,'Particula '+data.particula].join('   ·   ');
+function metric(label,value,note,tone=''){
+ const card=add(el('metrics'),'div','','metric');add(card,'span',label);add(card,'strong',value,tone);add(card,'small',note)
+}
+const ok=count(all,r=>r.status==='unassisted');
+metric('Unassisted passes',ok+' / '+all.length,'Of all planned cases',ok===all.length?'pass':'');
+metric('Automated passes',count(all,r=>r.auto)+' / '+all.length,count(replay,r=>r.passed)+' of '+replay.length+' replays passed');
+metric('Median agent time',fmt(median),times.length?fmt(times[0])+' – '+fmt(times.at(-1)):'No timing data');
+metric(timeline?'Peak parallelism':'Reviewed',timeline?peak:count(all,r=>r.scientific!=null),timeline?'Agents · '+clock(duration)+' span':'Of '+all.length+' attempts');
+el('chart').textContent=timeline?'Agent timeline':'Agent duration';
+for(let i=0;i<=4;i++) add(el('ticks'),'span',clock(Math.round(scale*i/4)));
+let filter='', selected=null;
+const labels={unassisted:'Passed',assisted:'Assisted',unknown_intervention:'Unknown',review_failed:'Failed',failed:'Failed',needs_review:'Pending',pending:'Pending',ready:'Ready',invalid:'Invalid',no_submission:'Missing',infra_error:'Infra error'};
+const tone=r=>r.status==='unassisted'?'pass':['review_failed','failed','invalid','no_submission','infra_error'].includes(r.status)?'fail':'';
+function inspect(r){
+ selected=r.id;
+ for(const btn of el('rows').children)btn.setAttribute('aria-pressed',btn.dataset.id===r.id);
+ const box=el('detail'); box.replaceChildren();box.style.setProperty('--c',colors[family(r)]);
+ const h=add(box,'h3','');add(h,'i','','dot');add(h,'span',display(r)+'  ·  '+(labels[r.status]||r.status));
+ const errors=[...(r.errors||[]),...(r.replays||[]).flatMap(x=>x.errors)];
+ add(box,'p',r.error||r.note||errors.join(' ')||'No review recorded.');
+ const k=add(box,'div','','keys');
+ if(r.model&&models.length>1)add(k,'span',r.model);
+ if(r.intervention)add(k,'span','Intervention '+r.intervention);
+ add(k,'span','Agent '+fmt(r.elapsed));
+ if(r.replays?.length){
+  add(k,'span','Replay '+fmt(r.replays.reduce((a,b)=>a+b.elapsed,0)));
+  const numbers=r.replays.flatMap(x=>Object.values(x.maxima)).filter(Number.isFinite);
+  if(numbers.length)add(k,'span','Max relative error '+Math.max(...numbers).toExponential(2));
+  if(r.replays.every(x=>x.native))add(k,'span','Native calls verified');
+ }
+ if(location.protocol==='file:'&&r.auto!=null){
+  const links=add(box,'div','','line');links.style.marginTop='10px';
+  for(const [name,path] of [['Report','report.json'],['Figure','submitted/figure.png'],['Explanation','submitted/interpretation.md'],['Results','submitted/results.json']]){
+   const link=add(links,'a',name);link.href='./'+encodeURIComponent(r.id)+'/judgment/'+path;link.target='_blank';link.rel='noopener';
+  }
+ }
+}
+function render(){
+ el('filters').replaceChildren();el('rows').replaceChildren();
+ for(const key of ['',...new Set(all.map(family).sort())]){
+  const scope=key?all.filter(r=>family(r)===key):all;
+  const n=scope.length;
+  const b=add(el('filters'),'button','');b.setAttribute('aria-pressed',filter===key);
+  if(key)add(b,'i','','dot').style.setProperty('--c',colors[key]);
+  add(b,'span',(names[key]||key||'All')+' '+n);
+  b.title=count(scope,r=>r.status==='unassisted')+' of '+n+' unassisted';
+  b.onclick=()=>{filter=key;render()};
+ }
+ const list=all.filter(r=>!filter||family(r)===filter);
+ const sort=el('order').value;
+ list.sort((a,b)=>sort==='id'?a.id.localeCompare(b.id):sort==='elapsed'?b.elapsed-a.elapsed:sort==='outcome'?Number(a.status==='unassisted')-Number(b.status==='unassisted'):(a.start??Infinity)-(b.start??Infinity));
+ for(const r of list){
+  const b=add(el('rows'),'button','','row');b.style.setProperty('--c',colors[family(r)]);b.dataset.id=r.id;
+  add(b,'span',display(r),'id');
+  const track=add(b,'div','','track');
+  if(Number.isFinite(r.elapsed)){
+   const bar=add(track,'div','','block');bar.style.left=(timeline?r.start-zero:0)/scale*100+'%';bar.style.width=r.elapsed/scale*100+'%';
+  }
+  add(b,'span',fmt(r.elapsed));add(b,'span',labels[r.status]||r.status,tone(r));
+  b.onclick=()=>inspect(r);b.title=r.id+' · '+fmt(r.elapsed)+' · '+r.status;
+ }
+ if(list.length)inspect(list.find(r=>r.id===selected)||list[0]);
+}
+el('order').onchange=render;
+el('foot').textContent='Select a case to inspect its evidence. The chart axis shows minutes and seconds. Public cases · Seed '+data.seed+' · No isolation. Unassisted means no outside intervention was observed. Review notes identify the reviewer and conditions.';
+render();
+</script>
+</body>
+</html>
