@@ -59,6 +59,12 @@ core hygroscopicities from two noisy scans. Forecast two new coating volumes.
 Compare difficulty on separate calibration packets. Freeze the noise before
 each run and retain all results. Report calibration separately.
 
+Finish installation, qualification and packet preparation before starting
+any timed thread. Reuse the installed environment across attempts. The
+session and first-call timers both start at T3's `startedAt`. Imports and
+task-specific work count. One-time package installation and qualification
+use none of the 600-second session budget or 60-second replay budget.
+
 T3 starts one fresh Codex thread per condition on the same verified Astra
 version and settings. Give only the path to that condition's TASK.md.
 Collect the [timed session records](../native/README.md) using the condition

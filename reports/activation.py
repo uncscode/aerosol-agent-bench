@@ -164,7 +164,8 @@ def render(data, audit=""):
         + """</tbody></table></section>
     <p>Scaled scores convert the eight common points to ten. The assigned score uses the unscaled sum plus native credit. Only named packages can earn two
     more points for verified native use. A dash indicates no observed timestamp.
-    First call includes probes. Session time includes setup and tools. Over 600 s earns zero.</p>
+    Package installation and qualification finish before timing starts.
+    Imports and tool calls count. First call includes probes. Over 600 s earns zero.</p>
     <h2>Study scores</h2><p>Two independent reviewers each contribute up to one point.
     Speed credit requires complete scientific accuracy and reproducibility.</p>"""
         + "".join(details)

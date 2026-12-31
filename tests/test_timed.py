@@ -34,6 +34,17 @@ def test_cutoff(seconds, expected):
     assert timing(info)[2] == ("timeout" if seconds > 600 else "scored")
 
 
+def test_preinstalled_environment_is_outside_both_timers(tmp_path):
+    info = record("prepared", 179)
+    session = datetime.fromisoformat(info["startedAt"]).timestamp()
+    # A qualification probe ran during the preceding ten-minute setup.
+    (tmp_path / "first.jsonl").write_text(f"{session - 590}\n{session + 7}\n")
+    start, elapsed, status = timing(info)
+    assert status == "scored" and elapsed == 179
+    assert efficiency(elapsed) == 1
+    assert first_native(tmp_path, start, elapsed) == 7
+
+
 def test_first_native(tmp_path):
     assert first_native(tmp_path, 1000, 15) is None
     (tmp_path / "first.jsonl").write_text("0\nmalformed\n1001.2\n1001\n2000\n")

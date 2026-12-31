@@ -36,6 +36,13 @@ The [matched activation pilot](docs/comparison.md) compares four named packages,
 an open-choice condition and general Python on equilibrium activation and
 noisy coating inference. It uses an optional dependency overlay.
 
+Install and verify all required packages once before launching timed T3
+sessions. This environment preparation is outside the session deadline,
+first native call timer, speed score and replay limit. In-session setup
+includes imports, API discovery and task-specific configuration. If a
+dependency is missing, fix the environment outside the timed session and
+record the interrupted attempt as a provisioning issue before restarting.
+
 ## Run the public checks
 
 Run from the repository root on Linux. On machines without the workstation's
