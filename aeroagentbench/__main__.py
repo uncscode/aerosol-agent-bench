@@ -1,30 +1,10 @@
 """Prepare a T3 task, judge a trusted submission, or record an expert review."""
 
 import argparse
-import shlex
-import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def prepare(workspace):
-    from .evaluation import TASK
-
-    workspace = workspace.resolve()
-    workspace.mkdir(mode=0o700, parents=True)
-    shutil.copyfile(TASK / "case.json", workspace / "case.json")
-    wrapper = Path.home() / ".local/bin/dev-run"
-    prefix = [str(wrapper), "light", "--"] if wrapper.is_file() else []
-    prompt = (TASK / "prompt.md").read_text(encoding="utf-8")
-    rendered = prompt.format(
-        workspace=workspace,
-        python=shlex.quote(sys.executable),
-        command=shlex.join([*prefix, sys.executable, "solution.py"]),
-    )
-    (workspace / "TASK.md").write_text(rendered, encoding="utf-8")
-    print(workspace / "TASK.md")
+from .catalog import DEFAULT, ROOT, catalog, resolve
 
 
 def review(args):
@@ -33,7 +13,7 @@ def review(args):
     path = args.output / "report.json"
     report = read_json(path)
     if (
-        report.get("task") != "dilution-v1"
+        report.get("task") != f"{resolve(report.get('case_id', DEFAULT)).family}-v1"
         or report.get("automated_passed") is not True
     ):
         raise ValueError("Review requires a passing automated report")
@@ -61,9 +41,8 @@ def review(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    new = sub.add_parser(
-        "prepare", help="Create a fresh public dilution task directory"
-    )
+    sub.add_parser("list", help="List the public cases")
+    new = sub.add_parser("prepare", help="Create a fresh public task directory")
     new.add_argument("workspace", type=Path)
     evaluate = sub.add_parser(
         "judge", help="Execute a trusted local submission without a sandbox"
@@ -82,6 +61,11 @@ def main(argv=None):
     evaluate.add_argument(
         "--timeout", type=float, default=30, help="Seconds per replay"
     )
+    for command in (new, evaluate):
+        command.add_argument("--case", default=DEFAULT, choices=catalog(), metavar="ID")
+    from .suite import add_suite_commands
+
+    add_suite_commands(sub)
     expert = sub.add_parser("review", help="Add an expert decision to a passing report")
     expert.add_argument("output", type=Path)
     for criterion in ("figure", "interpretation"):
@@ -96,14 +80,19 @@ def main(argv=None):
             "Run with the project interpreter .venv/bin/python -m aeroagentbench"
         )
     try:
+        if args.action == "list":
+            print(*catalog(), sep="\n")
+            return 0
+        if args.action == "suite":
+            return args.execute(args)
         if args.action == "prepare":
-            prepare(args.workspace)
+            print(resolve(args.case).prepare(args.workspace))
             return 0
         if args.action == "review":
             return review(args)
         from .evaluation import judge
 
-        report = judge(args.submission, args.out, args.variant, args.timeout)
+        report = judge(args.submission, args.out, args.variant, args.timeout, args.case)
         print(report["status"], args.out / "report.json")
         for item in [report["submitted"], *report["replays"]]:
             for error in item["errors"]:

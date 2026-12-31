@@ -1,0 +1,9 @@
+{
+  "chamber_l": 300,
+  "sample_l": 2,
+  "number_cm3": 950,
+  "tracer_ug_m3": 7,
+  "mass_kg": 1.5e-18,
+  "times_min": [0, 2, 4, 12],
+  "flows_l_min": [0, 15, 30]
+}

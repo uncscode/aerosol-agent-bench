@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from aeroagentbench.__main__ import main
-from aeroagentbench.evaluation import TASK, judge, read_json, write_json
+from aeroagentbench.catalog import DEFAULT, resolve
+from aeroagentbench.evaluation import judge, read_json, write_json
 
 FIXTURE = Path(__file__).parent / "fixtures" / "dilution"
 
@@ -32,7 +33,7 @@ def submission(tmp_path, example):
 
 
 def test_judge_variant_and_review(tmp_path, submission):
-    case = read_json(TASK / "case.json")
+    case = read_json(resolve(DEFAULT).case)
     variant = tmp_path / "other.json"
     write_json(
         variant,
@@ -135,7 +136,7 @@ def test_public_only_solution_fails_variant(tmp_path, submission):
     path.write_text(
         source.replace(
             'json.loads(Path("case.json").read_text())',
-            repr(read_json(TASK / "case.json")),
+            repr(read_json(resolve(DEFAULT).case)),
         )
     )
     report = judge(submission, tmp_path / "out", [], 30)

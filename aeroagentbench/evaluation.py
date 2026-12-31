@@ -1,4 +1,4 @@
-"""Local evaluation of trusted dilution submissions. No sandbox is provided."""
+"""Local evaluation of trusted aerosol submissions. No sandbox is provided."""
 
 import hashlib
 import json
@@ -15,11 +15,9 @@ from pathlib import Path
 
 from PIL import Image
 
+from .catalog import DEFAULT, ROOT, resolve
 from .observe import check_native
-from .science import grade, validate_case
 
-ROOT = Path(__file__).resolve().parents[1]
-TASK = ROOT / "tasks" / "dilution"
 OBSERVER = Path(__file__).with_name("observe.py")
 FILES = ("case.json", "solution.py", "results.json", "figure.png", "interpretation.md")
 
@@ -52,15 +50,15 @@ def read_json(path):
     )
 
 
-def check_artifacts(folder, case, *, submitted=False):
+def check_artifacts(folder, case, task, *, submitted=False):
     """Check original artifacts or a replay, retaining all independent errors."""
     errors = []
     report = {"errors": errors}
     try:
         rows = read_json(folder / "results.json")
-        report["science"] = grade(case, rows)
+        report["science"] = task.judge.grade(case, rows)
         errors.extend(report["science"]["errors"])
-        if not submitted and report["science"]["passed"]:
+        if task.family == "dilution" and not submitted and report["science"]["passed"]:
             evidence = read_json(folder / "native.json")
             native_errors = check_native(case, rows, evidence)
             report["native_passed"] = not native_errors
@@ -76,7 +74,7 @@ def check_artifacts(folder, case, *, submitted=False):
 
     try:
         actual_case = read_json(folder / "case.json")
-        validate_case(actual_case)
+        task.judge.validate_case(actual_case)
         if actual_case != case:
             errors.append("case.json differs from task input")
         if submitted:
@@ -89,7 +87,7 @@ def check_artifacts(folder, case, *, submitted=False):
     return report
 
 
-def replay(source, case, folder, timeout):
+def replay(source, case, folder, timeout, task):
     """Run only the script and case in a new directory. Preserve failed output."""
     folder.mkdir()
     shutil.copyfile(source, folder / "solution.py")
@@ -109,7 +107,11 @@ def replay(source, case, folder, timeout):
     with (
         (folder / "replay.log").open("wb") as log,
         subprocess.Popen(
-            [sys.executable, "-I", str(OBSERVER)],
+            [
+                sys.executable,
+                "-I",
+                str(OBSERVER) if task.family == "dilution" else "solution.py",
+            ],
             cwd=folder,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -136,20 +138,27 @@ def replay(source, case, folder, timeout):
     if timed_out or proc.returncode:
         error = "Replay timed out" if timed_out else "Replay failed, see replay.log"
         return dict(run, passed=False, errors=[error])
-    return {**run, **check_artifacts(folder, case)}
+    return {**run, **check_artifacts(folder, case, task)}
 
 
-def judge(submission: Path, output: Path, variants: list[Path], timeout: float):
+def judge(
+    submission: Path,
+    output: Path,
+    variants: list[Path],
+    timeout: float,
+    case_id=DEFAULT,
+):
+    task = resolve(case_id)
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Timeout must be finite and positive")
     if not submission.is_dir():
         raise ValueError("Expected a submission directory")
     cases = [
         read_json(path)
-        for path in [TASK / "case.json", TASK / "replay.json", *variants]
+        for path in [task.case, task.directory / "replay.json", *variants]
     ]
     for case in cases:
-        validate_case(case)
+        task.judge.validate_case(case)
     output.mkdir(mode=0o700, parents=True)
     original = output / "submitted"
     original.mkdir()
@@ -159,12 +168,14 @@ def judge(submission: Path, output: Path, variants: list[Path], timeout: float):
             shutil.copyfile(submission / name, original / name)
             hashes[name] = digest(original / name)
 
-    submitted = check_artifacts(original, cases[0], submitted=True)
+    submitted = check_artifacts(original, cases[0], task, submitted=True)
     replays = []
     if "solution.py" in hashes:
         for index, case in enumerate(cases):
             folder = output / ("base" if index == 0 else f"variant-{index}")
-            replays.append(replay(original / "solution.py", case, folder, timeout))
+            replays.append(
+                replay(original / "solution.py", case, folder, timeout, task)
+            )
             if replays[-1]["timed_out"]:
                 break
     else:
@@ -174,18 +185,14 @@ def judge(submission: Path, output: Path, variants: list[Path], timeout: float):
     if submitted["passed"] and replays[0]["passed"]:
         rows = read_json(original / "results.json")
         replayed = read_json(output / "base" / "results.json")
-        for left, right in zip(rows, replayed, strict=True):
-            for field in ("number_cm3", "tracer_ug_m3", "mass_kg"):
-                tol = 1e-10 if field == "mass_kg" else 1e-6
-                if not math.isclose(left[field], right[field], rel_tol=tol):
-                    replays[0]["errors"].append(
-                        f"{field} differs from submission at {left['time_min']} min"
-                    )
-                    replays[0]["passed"] = False
+        # Each correct inference has a unique set, with irrelevant array order.
+        if task.family != "inference":
+            compare_numeric(rows, replayed, replays[0])
 
     passed = submitted["passed"] and all(run["passed"] for run in replays)
     report = {
-        "task": "dilution-v1",
+        "task": f"{task.family}-v1",
+        "case_id": task.id,
         "isolation": "none",
         "python": sys.executable,
         "python_version": platform.python_version(),
@@ -194,7 +201,7 @@ def judge(submission: Path, output: Path, variants: list[Path], timeout: float):
             for pkg in ("particula", "numpy", "scipy", "matplotlib", "pillow")
         },
         "lock_sha256": digest(ROOT / "uv.lock"),
-        "prompt_template_sha256": digest(TASK / "prompt.md"),
+        "prompt_template_sha256": digest(task.directory / "prompt.md"),
         "judge_sha256": {
             file.name: digest(file) for file in sorted(OBSERVER.parent.glob("*.py"))
         },
@@ -208,3 +215,12 @@ def judge(submission: Path, output: Path, variants: list[Path], timeout: float):
     }
     write_json(output / "report.json", report)
     return report
+
+
+def compare_numeric(rows, replayed, run):
+    for index, (left, right) in enumerate(zip(rows, replayed, strict=True)):
+        for field in left:
+            tol = 1e-10 if field == "mass_kg" else 1e-6
+            if not math.isclose(left[field], right[field], rel_tol=tol):
+                run["errors"].append(f"{field} differs from submission in row {index}")
+                run["passed"] = False

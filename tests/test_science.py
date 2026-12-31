@@ -5,7 +5,7 @@ from pathlib import Path
 
 from aeroagentbench.science import grade, reference, validate_case
 
-CASE = Path(__file__).resolve().parents[1] / "tasks/dilution/case.json"
+CASE = Path(__file__).resolve().parents[1] / "tasks/dilution/cases/01.json"
 
 
 class DilutionTests(unittest.TestCase):

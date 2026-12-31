@@ -1,0 +1,6 @@
+{
+  "modes": [
+    {"number_m3": 75000000, "dg_nm": 320, "gsd": 1.45, "density_g_cm3": 0.85},
+    {"number_cm3": 75, "dg_um": 0.32, "gsd": 1.45, "density_kg_m3": 2550}
+  ]
+}
