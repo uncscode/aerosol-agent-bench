@@ -5,14 +5,23 @@ intervention in aerosol modeling tasks. T3 Code manages the agent thread,
 harness and model. The local Python CLI prepares tasks, replays trusted
 submissions, checks the science and records a separate review.
 
-The public suite has **24 cases in three task families**. Eight inputs per
+The [50-problem comparison](docs/matrix.md) gives every problem to both
+model configurations under four named packages, open choice and general
+Python. Its local dashboard separates handwritten physics, calculations
+extending package outputs and direct package calculations.
+
+All new problem inputs and outputs use SI units and dimensionless fractions.
+Retain the original software revision and environment for older packets.
+Historical runs use their original units and must be analyzed separately.
+
+The public regression suite has **24 cases in three task families**. Eight inputs per
 family exercise variations of the same scientific question. Treat them as
 related cases when analyzing results.
 
 | Task | What the judge checks |
 | --- | --- |
 | [Dilution](tasks/dilution/prompt.md) | Native Particula CPU execution, changing flow rates, particle number, inert tracer and mass per survivor |
-| [Lognormal mixtures](tasks/lognormal/prompt.md) | Number, area and mass moments of spherical particles across different modes and units |
+| [Lognormal mixtures](tasks/lognormal/prompt.md) | Number, area and mass moments of spherical particles across different modes |
 | [Mechanism inference](tasks/inference/prompt.md) | All compatible combinations of dilution, wall loss and coagulation, including when the observations cannot identify a kernel |
 
 **Use only trusted code and public inputs.** The agent and replayed scripts
@@ -153,7 +162,7 @@ and has no effect on grades. A timeline span includes gaps between launches.
 ## Scientific checks and review
 
 **Dilution.** The [default input](tasks/dilution/cases/01.json) uses a
-120 L chamber and 0.5 L represented sample. The independent reference uses
+0.12 m³ chamber and 0.0005 m³ represented sample. The independent reference uses
 `C(t) = C(0) exp(−Σ Qᵢ Δtᵢ / V_chamber)`. Concentrations must agree within
 1e-6 relative error. Survivor mass must agree within 1e-10 relative to both
 the input and first reported value. The observer checks each native call,

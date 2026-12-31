@@ -1,5 +1,5 @@
-In case 01, 60% of the initial number concentration remains. All three
-processes reduce number. Any one can account for the 40% loss, and any
+In case 01, the retained fraction of the initial number concentration is 0.60.
+All three processes reduce number. Any one can account for the loss, and any
 combination of two or three can fit by splitting the retention into factors
 whose product is 0.60. All seven subsets remain possible.
 

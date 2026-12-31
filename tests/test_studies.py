@@ -16,22 +16,42 @@ from studies.score import agrees, discovery, prediction, replay
 @pytest.mark.parametrize("flags", list(product((0, 1), repeat=5)))
 def test_exact_vs_numerical(flags):
     d, w, k, j, g = rates = [
-        f * r for f, r in zip(flags, [0.02, 0.03, 2e-5, 30, 0.2], strict=True)
+        f * r
+        for f, r in zip(flags, [1 / 3000, 5e-4, 1e-12 / 3, 5e5, 1e-11 / 3], strict=True)
     ]
 
     def rhs(t, x):
         n, m, tracer = x
         return [
             j - (2 * d + w) * n - k * n * n,
-            0.0002 * j + g - (2 * d + w) * m,
+            2e-19 * j + g - (2 * d + w) * m,
             -2 * d * tracer,
         ]
 
-    state = [2100, 12, 20]
-    ref = solve_ivp(rhs, [0, 24], state, rtol=1e-11, atol=1e-12)
+    state = [2.1e9, 1.2e-8, 2e-8]
+    ref = solve_ivp(rhs, [0, 1440], state, rtol=1e-11, atol=[1e-5, 1e-22, 1e-22])
     assert ref.success
-    assert advance(state, rates, [2, 1, 1, 1, 1], 24) == pytest.approx(
-        ref.y[:, -1], rel=1e-9
+    assert advance(state, rates, [2, 1, 1, 1, 1], 1440) == pytest.approx(
+        ref.y[:, -1], rel=1e-9, abs=0
+    )
+
+
+def test_public_packet_in_si():
+    # Physical values from the original public fixture, converted to SI.
+    data, truth = packet(3, 1)
+    item = data["studies"]["02"]
+    assert item["initial"] == [2.827e9, 1.1e-8, 2.6e-8]
+    assert item["measurements"][0] == {
+        "time_s": 180,
+        "N": 2424594748.0,
+        "M": 9.9915903e-9,
+        "T": 2.60070585e-8,
+    }
+    assert truth["02"]["forecast"] == pytest.approx(
+        [6.3267088493234e8, 2.9183150659911243e-9], rel=1e-12, abs=0
+    )
+    assert truth["02"]["intervention"] == pytest.approx(
+        [2.7638602562455317e9, 8.935649846567749e-9], rel=1e-12, abs=0
     )
 
 
@@ -42,9 +62,13 @@ def test_instrument():
         assert ref == truth
         assert len(data["studies"]) == 6
         for item in data["studies"].values():
-            assert len(item["measurements"]) == count
-            assert item["measurements"][-1].keys() == {"minute", *names}
-            assert item["measurements"][-1]["minute"] == 36
+            readings = item["measurements"]
+            assert [row["time_s"] for row in readings] == list(
+                range(2160 // count, 2161, 2160 // count)
+            )
+            for row in readings:
+                assert row.keys() == {"time_s", *names}
+                assert all(row[channel] > 0 for channel in names)
         assert data["log_sigma"] == sigma
 
 
@@ -58,6 +82,10 @@ def test_components():
         assert prediction([invalid, invalid], [1, 1], 3) == 0
     assert agrees({"N": [1]}, {"N": [1 + 1e-8]})
     assert not agrees({"N": [1]}, {"N": [True]})
+    assert agrees([1e9, 1e-10], [1e9, 1.00000001e-10])
+    assert not agrees([1e9, 1e-10], [1e9, 1.1e-10])
+    assert not agrees([1e9, 1e-10], [1e9, 0])
+    assert prediction([1e9, 1e-10], [1e9, 2e-10], 2) == pytest.approx(1 + 2**-10)
 
 
 def test_timeout(tmp_path):
@@ -84,11 +112,11 @@ def test_panel(tmp_path):
         folder = root / name
         (folder / "solution.py").write_text("""import json
 with open('case.json') as src,open('results.json','w') as out:
-    json.dump({k:{'forecast':[1000,10]} for k in json.load(src)['studies']},out)
+    json.dump({k:{'forecast':[1e9,1e-8]} for k in json.load(src)['studies']},out)
 """)
         write_json(
             folder / "results.json",
-            {f"{i:02}": {"forecast": [1000, 10]} for i in range(1, 7)},
+            {f"{i:02}": {"forecast": [1e9, 1e-8]} for i in range(1, 7)},
         )
         (folder / "report.md").write_text("Astra at " + str(folder))
         evaluate(root, name, True)
@@ -117,6 +145,9 @@ def test_matched_inputs_and_locks(tmp_path):
     root = tmp_path / "study"
     prepare(root, "evaluation", 5, 11)
     data = plan(root)
+    prompt = (root / "astra-1" / "TASK.md").read_text()
+    for term in ("time_s", "kg m⁻³", "m³ s⁻¹", "m⁻³ s⁻¹", "2e-19 kg", "3600 s"):
+        assert term in prompt
     assert len(data["runs"]) == 8
     assert len({seed for x in data["runs"].values() for seed in x["keys"]}) == 8
     for block in range(1, 5):

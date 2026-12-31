@@ -7,7 +7,7 @@ chambers and predicts two futures. A comparison uses four paired blocks per
 configuration with one fresh replay packet per block.
 
 Known transport properties leave the agent to infer two common loss settings
-from noisy, size-resolved particle counts. Particula 0.6.0 supports the
+from noisy, size-resolved number densities. Particula 0.6.0 supports the
 neutral spherical wall coefficient from eddy diffusivity, particle diffusivity,
 settling velocity and chamber radius, and the exact finite-step dilution
 operator. The reference computes the order-one Debye integral using independent
@@ -15,6 +15,13 @@ adaptive quadrature and integrates the linear losses analytically. Unit tests
 check agreement across the available eddy settings. Multiple hypotheses can
 explain a noisy endpoint. Judge uncertainty separately from recovery of
 the generating values.
+
+Cases, Particula calls, results and reports use SI throughout. Divide the
+volumetric flow in m³/s by the spherical chamber volume in m³ to obtain
+the ventilation coefficient in s⁻¹. Both loss processes act on number
+densities in m⁻³. The switch multiplies the flow by a dimensionless factor.
+Prepare fresh packets for this schema. The session plan records the protocol
+version, so grade earlier packets with the revision that prepared them.
 
 ## Operator procedure
 

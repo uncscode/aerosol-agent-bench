@@ -1,7 +1,7 @@
 {
   "modes": [
-    {"number_cm3": 0.032, "dg_um": 4.7, "gsd": 1.55, "density_kg_m3": 2150},
-    {"number_m3": 5400000000, "dg_nm": 37, "gsd": 1.48, "density_kg_m3": 980},
-    {"number_cm3": 185, "dg_nm": 210, "gsd": 1.8, "density_g_cm3": 1.4}
+    {"number_m3": 32000, "dg_m": 4.7e-06, "gsd": 1.55, "density_kg_m3": 2150},
+    {"number_m3": 5400000000, "dg_m": 3.7e-08, "gsd": 1.48, "density_kg_m3": 980},
+    {"number_m3": 185000000, "dg_m": 2.1e-07, "gsd": 1.8, "density_kg_m3": 1400}
   ]
 }

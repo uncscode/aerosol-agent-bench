@@ -1,9 +1,9 @@
 {
-  "chamber_l": 10,
-  "sample_l": 0.1,
-  "number_cm3": 15000,
-  "tracer_ug_m3": 3.2,
+  "chamber_m3": 0.01,
+  "sample_m3": 0.0001,
+  "number_m3": 15000000000,
+  "tracer_kg_m3": 3.2e-09,
   "mass_kg": 7e-19,
-  "times_min": [0, 0.1, 0.5, 1, 1.5],
-  "flows_l_min": [2, 4, 3, 0]
+  "times_s": [0, 6, 30, 60, 90],
+  "flows_m3_s": [3.3333333333333335e-05, 6.666666666666667e-05, 5e-05, 0.0]
 }

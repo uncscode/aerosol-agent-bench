@@ -8,7 +8,7 @@ from statistics import mean
 
 from aeroagentbench.evaluation import read_json
 from comparison import coating
-from comparison.pilot import ARMS, IDS, PACKAGES
+from comparison.pilot import ARMS, IDS, PACKAGES, read_si
 
 HEADER = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,9 +45,9 @@ def residual(study, i, core, coat):
     return sum(
         (
             math.log(
-                coating.critical(**coating.coated(study["dry_nm"][i], core, coat, f))[1]
+                coating.critical(**coating.coated(study["dry_m"][i], core, coat, f))[1]
             )
-            - math.log(study[label + "_pct"][i])
+            - math.log(study[label + "_supersaturation"][i])
         )
         ** 2
         for label, f in (("initial", 0), ("sample", study["sample"]))
@@ -113,6 +113,11 @@ def render(data, audit=""):
         header = header.replace(
             "Astra on Codex", f"Coating level {int(data['level'])} · Astra on Codex"
         )
+    if data.get("model") == "Nemotron 3.5 Lightning":
+        label = "Nemotron 3.5 Lightning on OpenCode"
+        if any(not run.get("executed_model") for run in runs):
+            label += " (requested model, execution unconfirmed)"
+        header = header.replace("Astra on Codex", label)
     rows = []
     details = []
     for run in runs:
@@ -180,7 +185,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     root = parser.parse_args().root
-    data = read_json(root / "summary.json")
+    data = read_si(root / "summary.json")
     html = render(data, diagnostic(root, data["runs"]) if data.get("level") else "")
     with (root / "dashboard.html").open("x") as stream:
         stream.write(html)

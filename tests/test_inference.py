@@ -9,7 +9,7 @@ from aeroagentbench.inference import grade, validate_case
 TASK = Path(__file__).resolve().parents[1] / "tasks/inference"
 D, W, C = "dilution", "wall_loss", "coagulation"
 DW, DC, WC, DWC = (f"{D}+{W}", f"{D}+{C}", f"{W}+{C}", f"{D}+{W}+{C}")
-NUMBER_ONLY = {"number_per_mille": 600}
+NUMBER_ONLY = {"number_fraction": 0.6}
 UNCERTAIN = {
     "compatible": [D, W, C, DW, DC, WC, DWC],
     "status": "underdetermined",
@@ -65,31 +65,46 @@ def test_reject_overclaim_and_bad_results():
         json.dumps(report, allow_nan=False)
 
 
+def test_exact_fraction_comparisons():
+    case = {
+        "number_fraction": 0.6,
+        "mass_fraction": math.nextafter(0.6, 1),
+        "tracer_fraction": 1,
+    }
+    rows = UNCERTAIN | {
+        "compatible": [WC],
+        "coagulation": "required",
+        "status": "supported",
+    }
+    assert grade(case, rows)["passed"]
+    assert not grade(case | {"mass_fraction": 0.6}, rows)["passed"]
+
+
 def test_invalid_observations():
     for case in (
         None,
         [],
         {},
-        {"number_per_mille": 1000},
-        NUMBER_ONLY | {"other": 1000},
-        NUMBER_ONLY | {"mass_per_mille": 599},
-        NUMBER_ONLY | {"tracer_per_mille": 599},
-        NUMBER_ONLY | {"tracer_per_mille": 900, "mass_per_mille": 901},
+        {"number_fraction": 1},
+        NUMBER_ONLY | {"other": 1},
+        NUMBER_ONLY | {"mass_fraction": 0.599},
+        NUMBER_ONLY | {"tracer_fraction": 0.599},
+        NUMBER_ONLY | {"tracer_fraction": 0.9, "mass_fraction": 0.901},
     ):
         with pytest.raises(ValueError):
             validate_case(case)
-    for key in ("number_per_mille", "mass_per_mille", "tracer_per_mille"):
+    for key in ("number_fraction", "mass_fraction", "tracer_fraction"):
         for bad in (
             None,
             True,
-            "700",
+            "0.7",
             [],
-            700.5,
+            1.001,
             math.nan,
             math.inf,
             0,
             -1,
-            1001,
+            700,
             10**400,
         ):
             with pytest.raises(ValueError):

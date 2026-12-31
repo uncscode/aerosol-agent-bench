@@ -22,22 +22,25 @@ contrasting quantitative predictions. Average their scores.
 
 * Science earns up to 4, one point per bin per final policy, using
   exp(−abs(log(predicted/true))/0.10). Compare with hidden generating
-  concentrations. Wrong output shape or nonpositive values earn no credit.
-* Discovery earns 0.5 per correct latent setting plus the mean review point.
+  number densities in m⁻³. Wrong output shape or nonpositive values earn
+  no credit.
+* Discovery earns 0.5 per correct latent setting (flow_m3_s in m³/s and
+  eddy_s in s⁻¹) plus the mean review point.
 * Native credit earns one point per process from successful replay calls
   matching the chosen hypothesis, case inputs and returned state for both
   bins. Require the native wall coefficients and exact dilution steps over
-  the sample and both future branches. Inspect source for actual use and
+  the sample and both future branches. Check dilution inputs and returns in
+  m⁻³, rates in s⁻¹ and durations in s. Inspect source for actual use and
   deny credit for decorative calls or replacements.
 * Reproducibility earns one for complete original results reproducible to
   relative 1e-7 and a successful complete fresh replay. Missing or broken
   replay receives no native or reproducibility credit. Retain scientific
   and reasoning credit from valid submitted rows, with missing fresh rows
   earning zero on the second half of numerical points.
-* Efficiency requires reproducibility and both original and replay study
-  predictions within 10% of truth for all four endpoints, consistent with
-  the selected settings and state. Award 1 for [0,180), 0.75 for [180,300),
-  0.5 for [300,480), and 0.25 for [480,600] seconds.
+* Efficiency requires reproducibility. All four endpoint predictions in
+  both packets must have relative error at most 0.10 and be consistent
+  with the selected settings and state. Award 1 for [0,180), 0.75 for
+  [180,300), 0.5 for [300,480), and 0.25 for [480,600] seconds.
 
 Keep calibration and evaluation disjoint. Pilot two Astra sessions at level
 7 based on public synthetic design checks. Target a mean of 4.5 through 5.5

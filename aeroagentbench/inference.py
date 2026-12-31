@@ -2,30 +2,30 @@
 
 from itertools import pairwise, product
 
-_FIELDS = ("tracer_per_mille", "mass_per_mille", "number_per_mille")
+_FIELDS = ("tracer_fraction", "mass_fraction", "number_fraction")
 _PROCESSES = ("dilution", "wall_loss", "coagulation")
 
 
 def validate_case(case: dict) -> None:
     """Require exact, physically ordered retentions and a number decrease."""
-    if not isinstance(case, dict) or "number_per_mille" not in case:
-        raise ValueError("expected an object containing number_per_mille")
+    if not isinstance(case, dict) or "number_fraction" not in case:
+        raise ValueError("expected an object containing number_fraction")
     if case.keys() - set(_FIELDS):
         raise ValueError("unknown observation")
-    upper = 1000
+    upper = 1
     for key in _FIELDS:
         if key in case:
             value = case[key]
-            if type(value) is not int or not 1 <= value <= upper:
-                raise ValueError(f"{key} must be an integer from 1 to {upper}")
+            if type(value) not in (int, float) or not 0 < value <= upper:
+                raise ValueError(f"{key} must be a fraction in (0, {upper}]")
             upper = value
-    if case["number_per_mille"] == 1000:
+    if case["number_fraction"] == 1:
         raise ValueError("particle number must decrease")
 
 
 def _compatible(case: dict) -> set[str]:
     # The four cumulative retentions are 1, D, D*W, D*W*C.
-    observed = [(0, 1000)] + [
+    observed = [(0, 1)] + [
         (i, case[key]) for i, key in enumerate(_FIELDS, 1) if key in case
     ]
     names = set()

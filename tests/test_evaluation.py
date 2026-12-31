@@ -39,10 +39,10 @@ def test_judge_variant_and_review(tmp_path, submission):
         variant,
         case
         | {
-            "sample_l": 0.25,
-            "chamber_l": 45,
-            "times_min": [0, 0.5, 3],
-            "flows_l_min": [0, 2],
+            "sample_m3": 0.00025,
+            "chamber_m3": 0.045,
+            "times_s": [0, 30, 180],
+            "flows_m3_s": [0, 1 / 30000],
             "mass_kg": 2.2e-18,
         },
     )
@@ -160,7 +160,7 @@ def test_failed_process_never_uses_stale_outputs(tmp_path, submission, timeout):
 
 def test_missing_and_malformed_artifacts(tmp_path, submission):
     (submission / "solution.py").unlink()
-    (submission / "results.json").write_text('[{"time_min": 0, "time_min": 1}]')
+    (submission / "results.json").write_text('[{"time_s": 0, "time_s": 1}]')
     (submission / "figure.png").write_bytes(b"not an image")
     (submission / "interpretation.md").write_text("  ")
     report = judge(submission, tmp_path / "out", [], 30)
@@ -178,7 +178,7 @@ def test_missing_and_malformed_artifacts(tmp_path, submission):
 
 def test_bad_variant_is_configuration_error(tmp_path, submission):
     variant = tmp_path / "bad.json"
-    variant.write_text(json.dumps({"flows_l_min": []}))
+    variant.write_text(json.dumps({"flows_m3_s": []}))
     out = tmp_path / "out"
     with pytest.raises(ValueError):
         judge(submission, out, [variant], 30)
@@ -196,7 +196,7 @@ def test_replay_cannot_replace_case_evidence(tmp_path, submission):
     with (submission / "solution.py").open("a") as source:
         source.write("""
 data = json.loads(Path("case.json").read_text())
-data["sample_l"] *= 2
+data["sample_m3"] *= 2
 Path("case.json").write_text(json.dumps(data))
 """)
     report = judge(submission, tmp_path / "out", [], 30)

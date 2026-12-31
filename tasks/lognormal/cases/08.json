@@ -1,8 +1,8 @@
 {
   "modes": [
-    {"number_cm3": 4200, "dg_nm": 8.5, "gsd": 1.25, "density_kg_m3": 1300},
-    {"number_cm3": 735.5, "dg_nm": 55, "gsd": 1.52, "density_kg_m3": 950},
-    {"number_cm3": 48, "dg_nm": 280, "gsd": 2.25, "density_kg_m3": 1720},
-    {"number_cm3": 0.07, "dg_nm": 2300, "gsd": 1.4, "density_kg_m3": 2700}
+    {"number_m3": 4200000000, "dg_m": 8.5e-09, "gsd": 1.25, "density_kg_m3": 1300},
+    {"number_m3": 735500000, "dg_m": 5.5e-08, "gsd": 1.52, "density_kg_m3": 950},
+    {"number_m3": 48000000, "dg_m": 2.8e-07, "gsd": 2.25, "density_kg_m3": 1720},
+    {"number_m3": 70000, "dg_m": 2.3e-06, "gsd": 1.4, "density_kg_m3": 2700}
   ]
 }

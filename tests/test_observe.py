@@ -10,22 +10,22 @@ from tempfile import TemporaryDirectory
 from aeroagentbench import observe
 
 CASE = {
-    "chamber_l": 60,
-    "sample_l": 0.25,
-    "number_cm3": 1,
-    "tracer_ug_m3": 2,
+    "chamber_m3": 0.06,
+    "sample_m3": 0.00025,
+    "number_m3": 1e6,
+    "tracer_kg_m3": 2e-9,
     "mass_kg": 1e-18,
-    "times_min": [0, 1, 3],
-    "flows_l_min": [12, 0],
+    "times_s": [0, 60, 180],
+    "flows_m3_s": [0.0002, 0],
 }
 ROWS = [
     {
-        "time_min": time,
-        "number_cm3": factor,
-        "tracer_ug_m3": 2 * factor,
+        "time_s": time,
+        "number_m3": 1e6 * factor,
+        "tracer_kg_m3": 2e-9 * factor,
         "mass_kg": 1e-18,
     }
-    for time, factor in [(0, 1), (1, math.exp(-0.2)), (3, math.exp(-0.2))]
+    for time, factor in [(0, 1), (60, math.exp(-0.2)), (180, math.exp(-0.2))]
 ]
 
 SETUP = """
@@ -50,7 +50,7 @@ def make_aerosol(slots=1, gases=1, partitioning=False):
         environment=par.gas.EnvironmentData([298], [101325], [[0.0] * gases]),
     )
 
-process = par.dynamics.Dilution(par.dynamics.DilutionStrategy(12 / 60 / 60))
+process = par.dynamics.Dilution(par.dynamics.DilutionStrategy(0.0002 / 0.06))
 """
 
 
@@ -107,7 +107,7 @@ par.dynamics.Dilution(Custom()).execute(make_aerosol(), 60)
                 trace[0][key] *= 60
                 self.assertTrue(observe.check_native(CASE, ROWS, trace))
         for index, side in [(0, "before"), (0, "after"), (1, "before"), (1, "after")]:
-            for key in ("number_cm3", "tracer_ug_m3", "mass_kg", "volume_m3"):
+            for key in ("number_m3", "tracer_kg_m3", "mass_kg", "volume_m3"):
                 with self.subTest(index=index, side=side, key=key):
                     trace = deepcopy(self.trace)
                     trace[index][side][key] *= 1.01
@@ -115,8 +115,8 @@ par.dynamics.Dilution(Custom()).execute(make_aerosol(), 60)
 
     def test_relative_tolerances(self):
         for key, tol in [
-            ("number_cm3", 1e-6),
-            ("tracer_ug_m3", 1e-6),
+            ("number_m3", 1e-6),
+            ("tracer_kg_m3", 1e-6),
             ("mass_kg", 1e-10),
         ]:
             with self.subTest(key=key):
@@ -133,7 +133,7 @@ par.dynamics.Dilution(Custom()).execute(make_aerosol(), 60)
         for bad in (None, {}, [], "1", True, math.nan, math.inf, 10**400):
             with self.subTest(bad=bad):
                 trace = deepcopy(self.trace)
-                trace[0]["before"]["number_cm3"] = bad
+                trace[0]["before"]["number_m3"] = bad
                 self.assertTrue(observe.check_native(CASE, ROWS, trace))
                 trace[0]["before"] = bad
                 self.assertTrue(observe.check_native(CASE, ROWS, trace))

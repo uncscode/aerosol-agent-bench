@@ -5,10 +5,11 @@ Work in {workspace}. Use this exact interpreter for all Python commands.
     {python}
 
 Read case.json. A well-mixed, fixed-volume chamber was sampled twice. Each
-integer is an exact final concentration divided by its positive initial
-concentration, in parts per thousand (1000 means unchanged). Particle number
-(`number_per_mille`) decreased. The inert gas tracer (`tracer_per_mille`) and
-total suspended particle mass per air volume (`mass_per_mille`) are optional.
+value is an exact dimensionless fraction equal to the final concentration
+divided by its positive initial concentration. Fractions are greater than
+zero and at most 1, with 1 meaning unchanged. Particle number
+(`number_fraction`) decreased. The inert gas tracer (`tracer_fraction`) and
+total suspended particle mass per air volume (`mass_fraction`) are optional.
 An absent field is unobserved. No times, absolute concentrations or particle
 sizes are available.
 
@@ -42,8 +43,8 @@ Deliver four files in the working directory.
   - `coagulation` is `required`, `possible` or `excluded` if coagulation
     occurs in all, some but not all, or none of the compatible subsets.
   - `kernel_identifiable` is a JSON boolean.
-- figure.png must compare the observed retentions against the initial
-  baseline. Label the quantities, axes and units. Omit missing observations.
+- figure.png must compare the observed fractions against the initial
+  baseline of 1. Label the quantities and axes. Omit missing observations.
 - Submit interpretation.md separately for the supplied case. Explain which
   observations constrain each process, why alternatives remain or are ruled
   out, and what can be inferred about the kernel. Identify a useful additional

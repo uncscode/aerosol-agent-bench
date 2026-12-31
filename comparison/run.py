@@ -55,12 +55,10 @@ def main():
             result = execute(self, *args, **kwargs)
             if np.isfinite(result):
                 pair = (
-                    [100 * (result - 1), None]
-                    if method == "crit_rel_humid"
-                    else [None, result * 1e9]
+                    [result - 1, None] if method == "crit_rel_humid" else [None, result]
                 )
                 emit(
-                    ["pypartmc", self.dry_diameter * 1e9, self.solute_kappa, *pair],
+                    ["pypartmc", self.dry_diameter, self.solute_kappa, *pair],
                     time.time(),
                 )
             return result
@@ -85,28 +83,33 @@ def main():
         params = frame.f_locals
         try:
             if package == "particula":
-                data = [params["dry_diameter"], params["kappa"], result[0], result[1]]
+                data = [
+                    params["dry_diameter"],
+                    params["kappa"],
+                    np.asarray(result[0]) - 1,
+                    result[1],
+                ]
             elif package == "pysdm":
                 data = [
                     np.cbrt(params["rd3"]) * 2,
                     params["kp"],
-                    result,
+                    np.asarray(result) - 1,
                     2 * np.asarray(params["r"]),
                 ]
             else:
                 data = [
                     2 * np.asarray(params["r_dry"]),
                     params["kappa"],
-                    1 + np.asarray(result),
+                    result,  # pyrcel Seq already returns S − 1.
                     2 * np.asarray(params["r"]),
                 ]
             for point in zip(
                 *(x.flat for x in np.broadcast_arrays(*data)), strict=True
             ):
-                dry, kappa, saturation, wet = map(float, point)
-                if not np.isfinite([dry, kappa, saturation, wet]).all():
+                dry, kappa, supersaturation, wet = map(float, point)
+                if not np.isfinite([dry, kappa, supersaturation, wet]).all():
                     continue
-                emit([package, dry * 1e9, kappa, 100 * (saturation - 1), wet * 1e9], t)
+                emit([package, dry, kappa, supersaturation, wet], t)
         except (TypeError, ValueError, OverflowError, KeyError):
             return
 

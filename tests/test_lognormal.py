@@ -19,17 +19,17 @@ class LognormalTests(unittest.TestCase):
     def setUp(self):
         # With this log variance the kth moment is Dg^k times 1.5^(k²).
         gsd = math.exp(math.sqrt(2 * math.log(1.5)))
-        self.mode = {"number_cm3": 10, "dg_nm": 100, "gsd": gsd, "density_g_cm3": 3}
-        second = {"number_m3": 5e6, "dg_um": 0.2, "gsd": gsd, "density_kg_m3": 1500}
+        self.mode = {"number_m3": 1e7, "dg_m": 1e-7, "gsd": gsd, "density_kg_m3": 3000}
+        second = {"number_m3": 5e6, "dg_m": 2e-7, "gsd": gsd, "density_kg_m3": 1500}
         self.case = {"modes": [self.mode, second]}
-        surface = math.pi * 1.5**4 / 10
-        mass = math.pi * 1.5**9 / 200
+        surface = math.pi * 1e-7 * 1.5**4
+        mass = math.pi * 5e-12 * 1.5**9
         self.rows = [
-            {"number_cm3": n, "surface_um2_cm3": k * surface, "mass_ug_m3": k * mass}
-            for n, k in [(10, 1), (5, 2), (15, 3)]
+            {"number_m3": n, "surface_m2_m3": k * surface, "mass_kg_m3": k * mass}
+            for n, k in [(1e7, 1), (5e6, 2), (1.5e7, 3)]
         ]
 
-    def test_mixed_units_and_totals(self):
+    def test_si_moments_and_totals(self):
         report = grade(self.case, self.rows)
         self.assertTrue(report["passed"], report)
         self.assertLess(max(report["max_relative_error"].values()), 1e-13)
@@ -56,10 +56,10 @@ class LognormalTests(unittest.TestCase):
         for row in (None, [], {}, first | {"extra": 1}):
             self.rejected([row, *rest])
         for key in first:
-            for bad in (True, None, "1", [], math.nan, math.inf, -math.inf, 10**400):
+            for bad in (True, None, "1", [], math.nan, math.inf, -math.inf, 10**400, 0):
                 self.rejected([first | {key: bad}, *rest])
-        report = self.rejected([first | {"mass_ug_m3": 1.79e308}, *rest])
-        self.assertIsNone(report["max_relative_error"]["mass_ug_m3"])
+        report = self.rejected([first | {"mass_kg_m3": 1.79e308}, *rest])
+        self.assertIsNone(report["max_relative_error"]["mass_kg_m3"])
 
     def test_invalid_cases(self):
         for case in (None, [], {}, self.case | {"extra": 1}):
@@ -76,7 +76,7 @@ class LognormalTests(unittest.TestCase):
             for bad in (True, None, "1", [], math.nan, math.inf, 10**400, 0, -1):
                 with self.assertRaises(ValueError):
                     validate_case({"modes": [self.mode | {key: bad}]})
-        for change in ({"dg_um": 1}, {"gsd": 1}, {"gsd": 1e300}, {"dg_nm": 1e-300}):
+        for change in ({"dg_um": 1}, {"gsd": 1}, {"gsd": 1e300}, {"dg_m": 1e-300}):
             with self.assertRaises(ValueError):
                 validate_case({"modes": [self.mode | change]})
 

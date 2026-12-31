@@ -28,7 +28,7 @@ def reproduced(submitted, replayed):
             agrees(submitted[key], replayed[key])
             for key in (
                 "eddy_s",
-                "flow_l_min",
+                "flow_m3_s",
                 "sample",
                 "forecast",
                 "switch",
@@ -75,7 +75,7 @@ def pair(row, key):
 def complete(row):
     return (
         isinstance(row, dict)
-        and row.get("flow_l_min") in FLOWS
+        and row.get("flow_m3_s") in FLOWS
         and row.get("eddy_s") in EDDY
         and all(pair(row, k) for k in ("wall_s", "sample", "forecast", "switch"))
     )
@@ -84,7 +84,7 @@ def complete(row):
 def package(study, row, records, deny):
     if not complete(row):
         return 0, False
-    f, e = row["flow_l_min"], row["eddy_s"]
+    f, e = row["flow_m3_s"], row["eddy_s"]
     expected = predict(study, f, e)
     wall = "wall" not in deny and agrees(row["wall_s"], expected["wall_s"])
     dilution = "dilution" not in deny
@@ -93,7 +93,7 @@ def package(study, row, records, deny):
             records, "wall", [e, d, v, study["radius_m"]], expected["wall_s"][i]
         )
         for factor, n, dt in (
-            (1, study["initial_cm3"][i], study["sample_s"]),
+            (1, study["initial_m3"][i], study["sample_s"]),
             (1, expected["sample"][i], study["future_s"]),
             (study["flow_factor"], expected["sample"][i], study["future_s"]),
         ):
@@ -121,7 +121,7 @@ def component(study, truth, row, records, deny):
         for x, y in zip(row[key], truth[key], strict=True):
             science += math.exp(-abs(math.log(x) - math.log(y)) / 0.1)
             valid &= abs(x / y - 1) <= 0.1
-    identity = sum(0.5 for k in ("flow_l_min", "eddy_s") if row.get(k) == truth[k])
+    identity = sum(0.5 for k in ("flow_m3_s", "eddy_s") if row.get(k) == truth[k])
     points, consistent = package(study, row, records, deny)
     return {
         "science": science,
