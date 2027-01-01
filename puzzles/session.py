@@ -21,8 +21,9 @@ from .rubric import CRITERIA, KEYS, measure, rating, total, validate
 
 HERE = Path(__file__).parent
 JUDGES = {
-    "opus": ["claudeAgent", "claude-opus-5-6"],
-    "carbon": ["antigravity", "gemini-4-carbon"],
+    # Provider, requested model, observed execution ID (includes Carbon effort).
+    "opus": ["claudeAgent", "claude-opus-5-6", "claude-opus-5-6"],
+    "carbon": ["antigravity", "gemini-4-carbon", "gemini-4-carbon-high"],
 }
 
 
@@ -234,7 +235,7 @@ def summary(root):
     ):
         raise ValueError("Invalid review mapping")
     votes = {k: [] for k in KEYS}
-    for name, (provider, model) in JUDGES.items():
+    for name, (provider, model, execution) in JUDGES.items():
         if not grade["ids"]:
             break
         record = read_json(root / f"{name}.json")
@@ -243,7 +244,7 @@ def summary(root):
             or record["thread"] in seen
             or record["provider"] != provider
             or record["model"] != model
-            or record["executedModel"] != model
+            or record["executedModel"] != execution
             or record["outcome"] != "completed"
         ):
             raise ValueError("Expected distinct confirmed reviewers")

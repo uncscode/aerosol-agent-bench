@@ -78,6 +78,8 @@ dev-run light -- .venv/bin/python -m puzzles "$root" summary
 Use [T3 timing records](../native/README.md) with actual execution identity.
 The participant is gpt-6.3-astra on Codex. The reviewers are claude-opus-5-6
 on Claude Code and gemini-4-carbon on Antigravity. Use high effort for each.
+Keep the requested and executed IDs separate. Antigravity reports
+`gemini-4-carbon-high` for the high-effort route.
 Run only trusted code. The skip action withholds execution and scores zero.
 Each replay has a 60-second limit. Check grade errors and evidence before
 interpreting the private summary. A missing or failed model route is an

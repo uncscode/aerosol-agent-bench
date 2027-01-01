@@ -69,14 +69,14 @@ def test_fresh_inputs_and_replay_agreement_required():
             rubric.rating(dict.fromkeys(rubric.CRITERIA, invalid))
 
 
-def record(root, name, provider, model, elapsed=90):
+def record(root, name, provider, model, elapsed=90, *, execution=None):
     write_json(
         root / f"{name}.json",
         {
             "thread": name,
             "provider": provider,
             "model": model,
-            "executedModel": model,
+            "executedModel": execution or model,
             "outcome": "completed",
             "startedAt": "2027-01-01T00:00:00Z",
             "completedAt": "2027-01-01T00:01:30Z"
@@ -111,8 +111,8 @@ def test_public_pilot(tmp_path, monkeypatch, seconds):
         assert not (root / "grading/0").exists()
         return
     assert len(papers) == 10 and "Astra" not in str(papers)
-    for name, (provider, model) in session.JUDGES.items():
-        record(root, name, provider, model)
+    for name, (provider, model, execution) in session.JUDGES.items():
+        record(root, name, provider, model, execution=execution)
         write_json(
             root / name / "ratings.json",
             {
@@ -121,6 +121,12 @@ def test_public_pilot(tmp_path, monkeypatch, seconds):
             },
         )
     assert session.summary(root)["score"] == 9
+    carbon = root / "carbon.json"
+    original = carbon.read_text()
+    carbon.write_text(original.replace("gemini-4-carbon-high", "gemini-4-carbon-low"))
+    with pytest.raises(ValueError, match="confirmed reviewers"):
+        session.summary(root)
+    carbon.write_text(original)
     (root / "carbon/ratings.json").write_text("{}")
     with pytest.raises(ValueError, match="coverage"):
         session.summary(root)
