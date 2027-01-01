@@ -84,7 +84,7 @@ def render(records, *, unavailable=None, astra_only=False):
                 )
             }
         )
-        rows[-1]["stages"] = r.get("stages", {})
+        rows[-1]["stages"] = r.get("stages", {}) if r["status"] == "scored" else {}
         if r["arm"] == "open":
             rows[-1].update(packages=r.get("packages", []), calls=r.get("calls", []))
     data = {

@@ -54,7 +54,7 @@ function showOpenChoice(data) {
      const details=document.createElement('details'),title=document.createElement('summary'),code=document.createElement('code');
      title.textContent=r.calls.length+' observed';code.textContent=r.calls.join('\n');
      details.append(title,code);cell.append(details)
-    }else cell.textContent='No matched calls';
+    }else cell.textContent=r.replay?'No matched calls':'Unavailable · replay unverified';
    }
    body.parentNode.parentNode.scrollTop=0;
  }

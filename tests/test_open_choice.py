@@ -69,6 +69,12 @@ def test_dashboard_astra_only_requires_all_six_conditions_and_handles_mixed_call
         if r["arm"] == "open"
     )
     assert "Which packages contributed?" in html
+    rows[0].update(status="timeout", score=0, replay=0, science=0)
+    page = render(rows, astra_only=True)
+    payload = json.loads(page.split('id="data">')[1].split("</script>")[0])
+    assert payload["rows"][0]["stages"] == {}
+    assert payload["rows"][0]["score"] == 0
+    assert payload["rows"][1]["stages"] == {"baseline": 1, "followup": 0.7}
     with pytest.raises(ValueError):
         render(rows[:-1], astra_only=True)
     with pytest.raises(ValueError):

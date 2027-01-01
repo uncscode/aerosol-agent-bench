@@ -35,7 +35,7 @@ These results compare configurations, including their harnesses.</span></p>
 <p>Each mean uses the available results for that configuration, including timeouts. Quota errors and unlaunched sessions have no score. Coverage can differ.</p>
 <div id="overall"></div>
 <div id="stages" hidden><h2 style="margin-top:22px">Accuracy by stage</h2>
-<p>Mean fraction of correct numerical fields per problem on submitted and fresh inputs. An incomplete answer can earn partial numerical credit. Both stages contribute to the overall score.</p>
+<p>Mean fraction of correct fields per problem on submitted and fresh inputs in scored sessions. Missing fields count as incorrect. Timeouts and failed sessions count as zero in overall scores and are excluded here.</p>
 <div id="stage-table"></div></div>
 <details><summary>Timing and replay by session</summary>
 <p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
@@ -99,7 +99,8 @@ for(const [arm,label] of [...arms,[null,'All conditions']]){
  const groups=models.map(model=>available.filter(x=>x.model===model&&(!arm||x.arm===arm)));
  const values=xs=>xs.map((rows,i)=>rows.length?bar(mean(rows),models[i]):'—');
  overall.push([label,...values(groups),...groups.map(rows=>rows.length)]);
- if(d.multistep)for(const [index,g] of groups.entries()){
+ if(d.multistep)for(const [index,rows] of groups.entries()){
+  const g=rows.filter(r=>r.stages.baseline!=null);
   const value=k=>g.length?(100*g.reduce((a,r)=>a+r.stages[k],0)/g.length).toFixed(1)+'%':'—';
   stages.push([label,d.models[models[index]],value('baseline'),value('followup'),g.length])
  }
@@ -111,7 +112,7 @@ for(const [arm,label] of [...arms,[null,'All conditions']]){
 }
 table('main',['Condition','Pairs','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
 table('overall',paired?['Condition','Astra','Nemotron','A results','N results']:['Condition','Astra / 10','Results'],overall);
-if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model','Baseline','Follow-up','Results'],stages)}
+if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model','Baseline','Follow-up','Measured problems'],stages)}
 const sessions=[];
 for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
  const rows=d.rows.filter(r=>r.arm===arm&&r.model===m&&Number(r.block)===b),first=rows[0];
