@@ -7,10 +7,6 @@ IDs, ordering, visible inputs and fresh variants are shared across all twelve
 configurations within each block. Problems from every bank appear in every
 condition. The author examples qualify specific package paths only.
 
-For disposable package environments, follow [the Docker workflow](docker.md)
-through grading, then return here for method audits and blinded review.
-The local workflow below executes submissions directly on the host.
-
 ## Prepare privately
 
 Use the [project environment](../README.md) and install the optional
