@@ -54,13 +54,25 @@ def packets(seed):
     return blocks
 
 
-def matrix(seed, *, multistep=False, astra_only=False, sigma=None, calibration=False):
+def matrix(
+    seed, *, multistep=False, astra_only=False, sigma=None, calibration=False, chat=None
+):
+    if chat is not None and (astra_only or calibration):
+        raise ValueError("A chat model needs its own evaluation plan")
+    models = ("chat",) if chat is not None else (("astra",) if astra_only else TARGETS)
     blocks = packets(seed)
     if sigma is not None:
         from .discovery import NOISE
 
-        if not (astra_only and multistep and type(sigma) is float and sigma in NOISE):
-            raise ValueError("Use the Astra multistep design and a supported log SD")
+        if not (
+            (astra_only or chat is not None)
+            and multistep
+            and type(sigma) is float
+            and sigma in NOISE
+        ):
+            raise ValueError(
+                "Use a single-model multistep design and a supported log SD"
+            )
     if calibration:
         if sigma is None:
             raise ValueError("Calibration requires a noise level")
@@ -78,11 +90,12 @@ def matrix(seed, *, multistep=False, astra_only=False, sigma=None, calibration=F
             **({"sigma": sigma} if sigma is not None else {}),
             "multistep": multistep,
             "model": model,
+            **({"chat": chat} if chat is not None else {}),
             "arm": arm,
             "block": block,
             "problems": problems,
         }
-        for model in (("astra",) if astra_only else TARGETS)
+        for model in models
         for arm in (("open",) if calibration else ARMS)
         for block, problems in blocks.items()
     }
