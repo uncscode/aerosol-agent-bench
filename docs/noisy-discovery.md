@@ -67,7 +67,10 @@ dev-run light -- .venv/bin/python -m problems.calibrate "$round1"
 If the mean is above 5.5, move up one noise level. Below 4.5, move down one.
 Freeze the first level within 4.5–5.5 inclusive. If levels bracket the band
 or exhaust the grid, report that result and revisit the design. Investigate
-incomplete sessions separately before attributing the score to noise. Never
+incomplete sessions separately before attributing the score to noise. The
+calibration command requires both replay records, unchanged code and inputs,
+no grading errors and at least one reproduced case per session. Keep partial
+answers in the score. Never
 reroll a level to obtain a favorable result. Each calibration mean has just
 two independent sessions. The score is mean partial credit out of ten.
 
@@ -80,6 +83,14 @@ Report variation across the five matched blocks and distinguish calibration
 from the independent evaluation. The problem templates recur, while the
 numerical inputs, measurements and latent answers are new. Retain any miss
 on the confirmation set.
+
+If the full mean misses the target and further tuning is requested, record
+that study as part of development. Move by one grid point using the same
+direction rule. Run a separately labeled full matrix on new inputs, without
+changing the rubric or repeating a previously tried level. Report all means
+separately. Stop at the first full mean in range or report a bracket or grid
+limit. Selection by this rule can bias the final estimate. A new independent
+sample would be needed to estimate performance after all tuning.
 
 ```sh
 dev-run light -- .venv/bin/python -m problems "$study" prepare "$fresh_seed" --noise "$frozen_sigma"
