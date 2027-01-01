@@ -6,6 +6,7 @@ from random import Random
 from comparison.pilot import ARMS
 from studies import TARGETS
 
+MATRIX_TARGETS = {**TARGETS, "opus": "claude-opus-5-6"}
 SOURCES = ("particula", "pysdm", "pyrcel", "pypartmc", "general")
 IDS = tuple(f"{i:02d}" for i in range(1, 51))
 
@@ -55,17 +56,23 @@ def packets(seed):
 
 
 def matrix(
-    seed, *, multistep=False, astra_only=False, sigma=None, calibration=False, chat=None
+    seed,
+    *,
+    multistep=False,
+    astra_only=False,
+    opus_only=False,
+    sigma=None,
+    calibration=False,
 ):
-    if chat is not None and (astra_only or calibration):
-        raise ValueError("A chat model needs its own evaluation plan")
-    models = ("chat",) if chat is not None else (("astra",) if astra_only else TARGETS)
+    if opus_only and (astra_only or calibration):
+        raise ValueError("Choose one model. Calibration is Astra-only.")
+    models = ("opus",) if opus_only else (("astra",) if astra_only else TARGETS)
     blocks = packets(seed)
     if sigma is not None:
         from .discovery import NOISE
 
         if not (
-            (astra_only or chat is not None)
+            (astra_only or opus_only)
             and multistep
             and type(sigma) is float
             and sigma in NOISE
@@ -90,7 +97,6 @@ def matrix(
             **({"sigma": sigma} if sigma is not None else {}),
             "multistep": multistep,
             "model": model,
-            **({"chat": chat} if chat is not None else {}),
             "arm": arm,
             "block": block,
             "problems": problems,

@@ -129,7 +129,12 @@ def rating(path, keys):
 
 
 def verify_record(info, target):
-    allowed = ("opencode",) if target.startswith("opencode/") else ("codex", "codex-t3")
+    if target.startswith("claude-"):
+        allowed = ("claudeAgent",)
+    elif target.startswith("opencode/"):
+        allowed = ("opencode",)
+    else:
+        allowed = ("codex", "codex-t3")
     if (
         info["model"] != target
         or info["provider"] not in allowed

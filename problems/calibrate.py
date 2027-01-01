@@ -62,15 +62,9 @@ def evaluate(roots):
     action = "continue"
     tried, seeds, threads = set(), set(), set()
     history = []
-    images = None
     for root in roots:
         cfg = read_json(root / "plan.json")
-        options = cfg["options"].copy()
-        options.pop("docker", None)
-        if history and cfg.get("images") != images:
-            raise ValueError("Changed calibration environment")
-        images = cfg.get("images")
-        if action != "continue" or options != {
+        if action != "continue" or cfg["options"] != {
             "calibration": True,
             "sigma": sigma,
             "astra_only": True,

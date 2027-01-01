@@ -5,19 +5,16 @@ intervention in aerosol modeling tasks. T3 Code manages the agent thread,
 harness and model. The local Python CLI prepares tasks, replays trusted
 submissions, checks the science and records a separate review.
 
-The [Docker workflow](docs/docker.md) pins six package environments and
-starts a fresh container for each submission and replay. Its optional
-text-only agent confines participant commands to a disposable workspace.
-Native T3 sessions retain their host tools.
-
 The [noisy discovery experiment](docs/noisy-discovery.md) adds competing
 processes, incomplete measurements and intervention forecasts to all 50
 problems. It separates power analysis, Astra calibration and a fresh
 six-condition evaluation.
 
-The [50-problem comparison](docs/matrix.md) gives every problem to both
-model configurations under four named packages, open choice and general
-Python. Its local dashboard separates handwritten physics, calculations
+The [50-problem comparison](docs/matrix.md) tests every problem under four
+named packages, open choice and general Python. Use the
+[local Opus workflow](docs/matrix.md#claude-opus-on-the-local-environment)
+to evaluate Claude Opus 5.6 on the same inputs as Astra.
+The local dashboard separates handwritten physics, calculations
 extending package outputs and direct package calculations. The open-choice
 view identifies contributing packages per answer and shows observed functions
 from both replays. Use the [multistep variant](docs/matrix.md#multistep-experiments)
@@ -37,7 +34,7 @@ related cases when analyzing results.
 | [Lognormal mixtures](tasks/lognormal/prompt.md) | Number, area and mass moments of spherical particles across different modes |
 | [Mechanism inference](tasks/inference/prompt.md) | All compatible combinations of dilution, wall loss and coagulation, including when the observations cannot identify a kernel |
 
-**Use only trusted code and public inputs in local mode.** The agent and replayed scripts
+**Use only trusted code and public inputs.** The agent and replayed scripts
 have ordinary local access. The virtual environment pins dependencies. Global
 skills, files, other runs and network access remain uncontrolled. Keep private
 tasks, answers and transcripts outside the checkout and CI. These development

@@ -26,7 +26,7 @@ details{margin:14px 0}summary{font-weight:650;cursor:pointer}
 <p id="noise" hidden></p>
 <p>Each configuration has the same 50 planned problems in five timed sessions.
 Scores include timeouts and missing answers. Ten problems share a session.
-<span id="route">Astra used Codex.</span> <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
+<span id="route"></span> <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
 These results compare configurations, including their harnesses.</span></p>
 <strong id="coverage"></strong><p id="telemetry"></p>
 <section><div class="paired"><h2>Matched scores</h2>
@@ -47,7 +47,7 @@ Missing fields earn zero. Timeouts and failed sessions count as zero in overall 
 <p>The reference ranks all six pairs using the given rate priors, shared gain and the correct starting dose. An agent must compute the dose. A well-supported choice can still be wrong. These diagnostics leave scores unchanged.</p>
 </div>
 <details><summary>Timing and replay by session</summary>
-<p>Seconds include the entire participant turn after installation. Each row covers ten problems.
+<p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
 A dash indicates missing timing. Late sessions score zero and do not measure numerical accuracy.</p>
 <div id="sessions"></div></details></section>
 <section><h2>Calculation methods</h2>
@@ -72,7 +72,7 @@ __OPEN_CHOICE__
 <label>Method <select id="filter"><option value="">All methods</option></select></label>
 <label class="paired">Configuration <select id="model"><option value="">Both models</option></select></label>
 <p id="count"></p><div id="list"></div></section>
-<p><span id="scope">Local evaluation without agent isolation.</span> Each block has one session per configuration.
+<p>Local evaluation without agent isolation. Each block has one session per configuration.
 Package-specific capability claims require independent support checks.</p>
 <script type="application/json" id="data">__PAYLOAD__</script>
 <script>
@@ -95,8 +95,7 @@ function bar(value,model){
 }
 const arms=Object.entries(d.conditions),models=Object.keys(d.models);
 for(const key of Object.keys(d.titles).sort())el('problem').add(new Option(key+' · '+d.titles[key],key));
-if(d.models.chat)el('route').textContent=d.models.chat+' used the text-only Docker agent.';
-if(d.docker)el('scope').textContent=d.models.chat?'Agent tools, submissions and replays ran in disposable containers.':'Submissions and replays ran in disposable containers. Host T3 tools remained outside Docker.';
+el('route').textContent=d.models.opus?'Claude Opus 5.6 used Claude Code.':'Astra used Codex.';
 options('condition',d.conditions);options('filter',d.methods);options('model',d.models);
 const available=d.rows.filter(x=>x.score!==null);
 const coverage=available.length/10;

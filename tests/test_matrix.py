@@ -49,8 +49,12 @@ def record(root, name, model):
         root / f"{name}.json",
         {
             "thread": name,
-            "provider": "codex-t3" if model == "astra" else "opencode",
-            "model": TARGETS[model],
+            "provider": {
+                "astra": "codex-t3",
+                "opus": "claudeAgent",
+                "nemotron": "opencode",
+            }[model],
+            "model": catalog.MATRIX_TARGETS[model],
             "executedModel": None,
             "elapsed_s": 90,
             "startedAt": "2026-01-01T00:00:00Z",
@@ -214,14 +218,16 @@ def test_si_units_in_every_public_packet():
         )
 
 
-@pytest.mark.parametrize("single", [False, True])
-def test_all_scores_and_review_bindings(tmp_path, monkeypatch, single):
+@pytest.mark.parametrize("model", [None, "astra", "opus"])
+def test_all_scores_and_review_bindings(tmp_path, monkeypatch, model):
     from reports.matrix import render
 
     root = tmp_path / "matrix"
     monkeypatch.setattr(session, "qualify", lambda: None)
     monkeypatch.setattr(session, "fingerprints", dict)
-    session.prepare(root, 456, astra_only=single, multistep=single)
+    single = model is not None
+    flags = {"astra_only": model == "astra", "opus_only": model == "opus"}
+    session.prepare(root, 456, **flags, multistep=single)
     runs = session.plan(root)
 
     def replay(path, folder, data):
@@ -256,11 +262,13 @@ def test_all_scores_and_review_bindings(tmp_path, monkeypatch, single):
     assert len(records) == (300 if single else 600) and all(
         r["score"] == 10 for r in records
     )
-    html = render(records, astra_only=single)
+    html = render(records, **flags)
     assert "secret report" not in html and "Handwritten physics" in html
     with pytest.raises(ValueError):
-        render(records[:-1], astra_only=single)
+        render(records[:-1], **flags)
     if single:
+        payload = json.loads(html.split('id="data">')[1].split("</script>")[0])
+        assert list(payload["models"]) == [model]
         assert all(r["stages"] == {"baseline": 1, "followup": 1} for r in records)
         return
     outage = {
@@ -290,3 +298,28 @@ def test_all_scores_and_review_bindings(tmp_path, monkeypatch, single):
     (root / "grades" / "astra-open-1" / "methods.json").write_text("{}")
     with pytest.raises(ValueError, match="Changed grades"):
         session.summary(root)
+
+
+def test_opus_uses_matched_noisy_inputs_and_claude_route():
+    args = {"multistep": True, "sigma": 0.25}
+    astra = catalog.matrix(184, astra_only=True, **args)
+    opus = catalog.matrix(184, opus_only=True, **args)
+    assert len(opus) == 30
+    for key, run in opus.items():
+        other = astra[key.replace("opus-", "astra-")]
+        assert run == {**other, "model": "opus"}
+    for extra in ({"astra_only": True}, {"calibration": True}):
+        with pytest.raises(ValueError):
+            catalog.matrix(184, opus_only=True, **args, **extra)
+    target = catalog.MATRIX_TARGETS["opus"]
+    info = {
+        "model": target,
+        "provider": "claudeAgent",
+        "executedModel": target,
+        "outcome": "completed",
+        "elapsed_s": 10,
+    }
+    session.verify_record(info, target)
+    for changes in ({"provider": "codex-t3"}, {"executedModel": TARGETS["astra"]}):
+        with pytest.raises(ValueError):
+            session.verify_record({**info, **changes}, target)
