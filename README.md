@@ -10,9 +10,11 @@ processes, incomplete measurements and intervention forecasts to all 50
 problems. It separates power analysis, Astra calibration and a fresh
 six-condition evaluation.
 
-The [50-problem comparison](docs/matrix.md) gives every problem to both
-model configurations under four named packages, open choice and general
-Python. Its local dashboard separates handwritten physics, calculations
+The [50-problem comparison](docs/matrix.md) tests every problem under four
+named packages, open choice and general Python. Use the
+[local Opus workflow](docs/matrix.md#claude-opus-on-the-local-environment)
+to evaluate Claude Opus 5.6 on the same inputs as Astra.
+The local dashboard separates handwritten physics, calculations
 extending package outputs and direct package calculations. The open-choice
 view identifies contributing packages per answer and shows observed functions
 from both replays. Use the [multistep variant](docs/matrix.md#multistep-experiments)

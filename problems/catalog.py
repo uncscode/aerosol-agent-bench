@@ -6,6 +6,7 @@ from random import Random
 from comparison.pilot import ARMS
 from studies import TARGETS
 
+MATRIX_TARGETS = {**TARGETS, "opus": "claude-opus-5-6"}
 SOURCES = ("particula", "pysdm", "pyrcel", "pypartmc", "general")
 IDS = tuple(f"{i:02d}" for i in range(1, 51))
 
@@ -54,13 +55,31 @@ def packets(seed):
     return blocks
 
 
-def matrix(seed, *, multistep=False, astra_only=False, sigma=None, calibration=False):
+def matrix(
+    seed,
+    *,
+    multistep=False,
+    astra_only=False,
+    opus_only=False,
+    sigma=None,
+    calibration=False,
+):
+    if opus_only and (astra_only or calibration):
+        raise ValueError("Choose one model. Calibration is Astra-only.")
+    models = ("opus",) if opus_only else (("astra",) if astra_only else TARGETS)
     blocks = packets(seed)
     if sigma is not None:
         from .discovery import NOISE
 
-        if not (astra_only and multistep and type(sigma) is float and sigma in NOISE):
-            raise ValueError("Use the Astra multistep design and a supported log SD")
+        if not (
+            (astra_only or opus_only)
+            and multistep
+            and type(sigma) is float
+            and sigma in NOISE
+        ):
+            raise ValueError(
+                "Use a single-model multistep design and a supported log SD"
+            )
     if calibration:
         if sigma is None:
             raise ValueError("Calibration requires a noise level")
@@ -82,7 +101,7 @@ def matrix(seed, *, multistep=False, astra_only=False, sigma=None, calibration=F
             "block": block,
             "problems": problems,
         }
-        for model in (("astra",) if astra_only else TARGETS)
+        for model in models
         for arm in (("open",) if calibration else ARMS)
         for block, problems in blocks.items()
     }

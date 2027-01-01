@@ -26,7 +26,7 @@ details{margin:14px 0}summary{font-weight:650;cursor:pointer}
 <p id="noise" hidden></p>
 <p>Each configuration has the same 50 planned problems in five timed sessions.
 Scores include timeouts and missing answers. Ten problems share a session.
-Astra used Codex. <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
+<span id="route"></span> <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
 These results compare configurations, including their harnesses.</span></p>
 <strong id="coverage"></strong><p id="telemetry"></p>
 <section><div class="paired"><h2>Matched scores</h2>
@@ -95,6 +95,7 @@ function bar(value,model){
 }
 const arms=Object.entries(d.conditions),models=Object.keys(d.models);
 for(const key of Object.keys(d.titles).sort())el('problem').add(new Option(key+' · '+d.titles[key],key));
+el('route').textContent=d.models.opus?'Claude Opus 5.6 used Claude Code.':'Astra used Codex.';
 options('condition',d.conditions);options('filter',d.methods);options('model',d.models);
 const available=d.rows.filter(x=>x.score!==null);
 const coverage=available.length/10;
@@ -143,7 +144,7 @@ for(const [arm,label] of [...arms,[null,'All conditions']]){
  ...pair.map(x=>new Set(x.filter(r=>r.status==="timeout").map(r=>r.arm+r.block)).size)]);
 }
 table('main',['Condition','Pairs','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
-table('overall',paired?['Condition','Astra','Nemotron','A results','N results']:['Condition','Astra / 10','Results'],overall);
+table('overall',paired?['Condition','Astra','Nemotron','A results','N results']:['Condition',d.models[models[0]]+' / 10','Results'],overall);
 if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model',...stageHeaders,'Measured problems'],stages)}
 const sessions=[];
 for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
@@ -160,7 +161,7 @@ function update(){
  const filtered=selected.filter(x=>(!el('problem').value||x.id===el('problem').value)&&(!el('filter').value||x.method===el('filter').value)&&(!el('model').value||x.model===el('model').value)).sort((a,b)=>a.id.localeCompare(b.id)||a.arm.localeCompare(b.arm));
  el('count').textContent=filtered.length+' results match the filters.';
  table('list',['Problem','Tool','Model','Method',...stageHeaders,discovery?'Science / 7.5':'Science / 4','Judge A','Judge B','Replay',...(discovery?[]:['Speed']),'Total / 10'],filtered.map(x=>[
- x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,...stageKeys.map(k=>pct(x.stages[k])),
+ x.id+' · '+d.titles[x.id],d.conditions[x.arm],d.models[x.model],x.status==='scored'?d.methods[x.method]:x.status,...stageKeys.map(k=>pct(x.stages[k])),
  x.science?.toFixed(2)??'—',x.reviews[0]??'—',x.reviews[1]??'—',x.replay??'—',...(discovery?[]:[x.speed??'—']),x.score?.toFixed(2)??'—']))
 }
 for(const field of ['condition','filter','model','problem'])el(field).addEventListener('change',update);

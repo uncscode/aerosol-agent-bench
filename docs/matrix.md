@@ -53,11 +53,30 @@ problem still has equal weight in the ten-point score. Compare to the earlier
 suite as a separate experiment, since the task load per timed session changes.
 Keep original plans and their software revision for historical analyses.
 
+## Claude Opus on the local environment
+
+Use `--opus-only` to run Claude Opus 5.6 through Claude Code on the same
+six conditions and 50 problems. The option works with the standard,
+multistep and noisy designs. Keep Astra calibration separate. To match an
+existing noisy evaluation, use its seed and noise level with a fresh
+private root. For example, for a log standard deviation of 0.25, run
+
+```bash
+dev-run heavy -- .venv/bin/python -m problems "$root" prepare "$seed" --opus-only --noise 0.25
+```
+
+Start one fresh T3 session per planned name, selecting `claudeAgent`,
+`claude-opus-5-6` and high effort. Keep the two independent Astra reviewers
+per block. The judge checks the requested model and provider, rejects
+conflicting execution telemetry and preserves missing model confirmations.
+An Opus versus Astra comparison also changes the harness. Record both.
+The same local file access limitations apply to both configurations.
+
 ## Run and grade
 
 Read the session names from plan.json. Start a fresh T3 thread per name,
-requesting Astra on Codex or Nemotron 3.5 Lightning Free on OpenCode as
-specified in [the targets](../studies/__init__.py). Give each participant
+using the [matrix target](../problems/catalog.py) for the selected model.
+Give each participant
 only its own TASK.md path and identical operating instructions. Record
 actual settings and any unreported model identity. Use bounded parallelism.
 No cross-session assistance. The local venv and prompts leave file access,

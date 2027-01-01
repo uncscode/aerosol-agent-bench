@@ -1,6 +1,7 @@
 # Calibrate noisy process discovery
 
-This Astra-only experiment extends each of the [50 multistep problems](matrix.md)
+This experiment calibrates difficulty with Astra and extends each
+of the [50 multistep problems](matrix.md)
 with a noisy chamber study. A designated follow-up answer sets the chamber
 dose through a synthetic controller. The observations come from a new chamber.
 The controller is an experimental design choice and implies no natural
@@ -13,6 +14,10 @@ tracer reading. It must identify the pair, forecast latent number and mass at
 The [assignment and rubric](../problems/inference.py) define the units, priors,
 measurement process and decision rule. All conditions share the same realizations.
 The data are synthetic and the noise levels are assumptions.
+
+For a matched evaluation of [Claude Opus](matrix.md#claude-opus-on-the-local-environment),
+use a fixed noise level after calibration. Keep the same observations and
+replay variants across configurations.
 
 ## Choose the starting noise
 

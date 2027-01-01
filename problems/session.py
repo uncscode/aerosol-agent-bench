@@ -12,9 +12,9 @@ from comparison.pilot import PACKAGES, qualify, version
 from comparison.run import PEERS
 from native.score import agrees, efficiency, first_native
 from native.session import timing
-from studies import TARGETS
 from studies.panel import verify_record
 
+from .catalog import MATRIX_TARGETS as TARGETS
 from .catalog import matrix, packet
 from .inference import EXPERIMENT, RUBRIC, components
 from .methods import attribution
@@ -110,11 +110,20 @@ def fingerprints():
 
 
 def prepare(
-    root, seed, *, multistep=False, astra_only=False, sigma=None, calibration=False
+    root,
+    seed,
+    *,
+    multistep=False,
+    astra_only=False,
+    opus_only=False,
+    sigma=None,
+    calibration=False,
 ):
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Use a private directory")
     options = {"multistep": multistep, "astra_only": astra_only}
+    if opus_only:
+        options["opus_only"] = True
     if sigma is not None or calibration:
         options.update(sigma=sigma, calibration=calibration)
     runs = matrix(seed, **options)
@@ -334,7 +343,7 @@ def blind(root, block):
                 answer = read_json(root / name / "results.json")[key]
                 report = read_json(root / name / "report.json")[key]
                 report = re.sub(
-                    r"(?i)particula\b|pyrcel|pypartmc|pysdm|nemotron|astra|codex|opencode|gpt-6\.3",
+                    r"(?i)particula\b|pyrcel|pypartmc|pysdm|claude-opus-5-6|claude|anthropic|opus|nemotron|astra|codex|opencode|gpt-6\.3",
                     "[masked]",
                     report,
                 )

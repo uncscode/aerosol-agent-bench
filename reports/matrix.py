@@ -32,7 +32,9 @@ def _variant(record):
     return bool(stages), sigma
 
 
-def render(records, *, unavailable=None, astra_only=False, recovery=None):
+def render(
+    records, *, unavailable=None, astra_only=False, opus_only=False, recovery=None
+):
     """Require complete scores unless an explicit provider outage is supplied.
 
     A provisional view keeps all planned sessions visible. The final CLI
@@ -65,7 +67,11 @@ def render(records, *, unavailable=None, astra_only=False, recovery=None):
                     "executed_model": None,
                 }
             )
+    if opus_only and astra_only:
+        raise ValueError("Expected a single model")
     models = {"astra": MODELS["astra"]} if astra_only else MODELS
+    if opus_only:
+        models = {"opus": "Claude Opus 5.6"}
     expected = {(model, arm, key) for model in models for arm in ARMS for key in IDS}
     if (
         len(records) != len(expected)
@@ -155,7 +161,12 @@ def main():
         from .recoverability import audit
 
         recovery = audit(root, records=records)
-    page = render(records, astra_only=options["astra_only"], recovery=recovery)
+    page = render(
+        records,
+        astra_only=options["astra_only"],
+        opus_only=options.get("opus_only", False),
+        recovery=recovery,
+    )
     target = root / "summary.json"
     if target.exists():
         if read_json(target) != records:

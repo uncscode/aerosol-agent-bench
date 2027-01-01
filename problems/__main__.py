@@ -14,11 +14,19 @@ p.add_argument("name", nargs="?")
 p.add_argument(
     "--multistep", action="store_true", help="Add linked follow-up experiments"
 )
-p.add_argument(
+models = p.add_mutually_exclusive_group()
+models.add_argument(
+    "--opus-only",
+    action="store_true",
+    help="Plan only Claude Opus 5.6 across all six conditions",
+)
+models.add_argument(
     "--astra-only", action="store_true", help="Plan only the six Astra conditions"
 )
 p.add_argument(
-    "--noise", type=float, help="Chamber log SD, implies --astra-only --multistep"
+    "--noise",
+    type=float,
+    help="Chamber log SD, implies --multistep and defaults to Astra",
 )
 p.add_argument(
     "--calibration",
@@ -27,9 +35,13 @@ p.add_argument(
 )
 args = p.parse_args()
 noisy = args.noise is not None
+if args.calibration and args.opus_only:
+    p.error("Calibration requires Astra")
 if args.calibration and not noisy:
     p.error("--calibration requires --noise")
-if args.action != "prepare" and (args.multistep or args.astra_only or noisy):
+if args.action != "prepare" and (
+    args.multistep or args.astra_only or args.opus_only or noisy
+):
     p.error("Select variant and models only during preparation")
 root = args.root.resolve()
 if args.action == "summary":
@@ -41,7 +53,8 @@ elif args.action == "prepare":
         root,
         int(args.name),
         multistep=args.multistep or noisy,
-        astra_only=args.astra_only or noisy,
+        astra_only=args.astra_only or (noisy and not args.opus_only),
+        opus_only=args.opus_only,
         sigma=args.noise,
         calibration=args.calibration,
     )
