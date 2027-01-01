@@ -38,13 +38,8 @@ def signals(pair, rates):
     )
 
 
-def simulate(sigma, seed, per_pair=1000, order=24):
-    """Classify fresh draws by marginal likelihood, integrating both rates."""
-    if sigma not in NOISE or per_pair < 1 or order < 2:
-        raise ValueError(
-            "Expected a supported sigma, positive sample and quadrature order >= 2"
-        )
-    rng = np.random.default_rng(seed)
+def quadrature(order):
+    """Return whitened response grids and weights in the public pair order."""
     lo, hi = np.log([0.00015, 0.0012])
     # Product Gaussian quadrature under the independent log-uniform priors.
     nodes, weights = np.polynomial.legendre.leggauss(order)
@@ -53,6 +48,33 @@ def simulate(sigma, seed, per_pair=1000, order=24):
     log_weights = np.log(np.outer(weights, weights).ravel() / 4)
     whiten = np.linalg.inv(CHOLESKY.T)
     models = [signals(pair, trials) @ whiten for pair in PAIRS]
+    return whiten, models, log_weights
+
+
+def log_posterior(whitened, sigma, grid):
+    """Marginalize both unknown rates with equal prior probability per pair."""
+    _, models, log_weights = grid
+    evidence = np.column_stack(
+        [
+            logsumexp(
+                log_weights - cdist(whitened, m, "sqeuclidean") / (2 * sigma**2), axis=1
+            )
+            for m in models
+        ]
+    )
+    return evidence - logsumexp(evidence, axis=1, keepdims=True)
+
+
+def simulate(sigma, seed, per_pair=1000, order=24):
+    """Classify fresh draws by marginal likelihood, integrating both rates."""
+    if sigma not in NOISE or per_pair < 1 or order < 2:
+        raise ValueError(
+            "Expected a supported sigma, positive sample and quadrature order >= 2"
+        )
+    rng = np.random.default_rng(seed)
+    lo, hi = np.log([0.00015, 0.0012])
+    grid = quadrature(order)
+    whiten = grid[0]
     counts = []
     for pair in PAIRS:
         rates = np.exp(rng.uniform(lo, hi, size=(per_pair, 2)))
@@ -61,15 +83,8 @@ def simulate(sigma, seed, per_pair=1000, order=24):
         )
         hits = np.zeros(len(PAIRS), int)
         for i in range(0, per_pair, 128):
-            batch = measurements[i : i + 128]
-            evidence = [
-                logsumexp(
-                    log_weights - cdist(batch, m, "sqeuclidean") / (2 * sigma**2),
-                    axis=1,
-                )
-                for m in models
-            ]
-            hits += np.bincount(np.argmax(evidence, axis=0), minlength=len(PAIRS))
+            evidence = log_posterior(measurements[i : i + 128], sigma, grid)
+            hits += np.bincount(np.argmax(evidence, axis=1), minlength=len(PAIRS))
         counts.append(hits.tolist())
     correct = np.diag(counts)
     intervals = [

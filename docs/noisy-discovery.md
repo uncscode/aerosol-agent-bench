@@ -102,3 +102,28 @@ Pair accuracy rewards prediction under a known prior. It cannot demonstrate
 uniqueness of a mechanism. Method audits and open-choice attribution remain
 separate. This tier uses its own rubric, so changes from earlier ten-point
 scores cannot be attributed to noise alone.
+
+## Check whether the observations distinguish the processes
+
+Run the following diagnostic only on a completed calibration or evaluation.
+It leaves scores and the sample unchanged.
+
+```sh
+dev-run light -- .venv/bin/python -m reports.recoverability "$study"
+```
+
+First repeat the same chamber with sensor noise switched off. From the
+normalized number n at 300 and 900 s, the ratio of (1/n − 1) at the later
+and earlier times equals 1 + u + u², where u = exp(300(D + W)). This gives
+the combined linear loss. The tracer distinguishes dilution, the early
+number measurement determines coagulation, and the mass loss determines
+evaporation. The diagnostic checks the resulting pair and all four latent
+predictions. This establishes structural identifiability with exact data.
+
+For the actual noisy measurements, rank all six pairs by posterior probability
+assuming the correct dose. Count how often the generating pair ranks first or
+falls in the smallest descending-probability set containing at least 95% of
+the posterior mass. Count each distinct chamber once across conditions.
+Separately count participant decisions where the most probable pair was
+wrong. A different pair can genuinely have stronger support. Preserve those
+cases and distinguish an unlucky inference from a missing or invalid answer.

@@ -6,6 +6,7 @@ import pytest
 
 from aeroagentbench.evaluation import read_json, write_json
 from problems import calibrate, catalog, inference, session
+from reports.recoverability import audit
 from studies import TARGETS
 
 
@@ -88,14 +89,17 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
         (folder / "solution.py").write_text("pass")
         write_json(folder / "results.json", answers)
         write_json(folder / "report.json", {k: "a report" for k in answers})
-        monkeypatch.setattr(
-            session,
-            "replay",
-            lambda path, folder, data, run=run: (
-                catalog.packet(run, int(path.name))[1],
-                {"imports": []},
-            ),
-        )
+
+        def replay(path, folder, data, run=run):
+            path.mkdir()
+            answers = catalog.packet(run, int(path.name))[1]
+            events = {"imports": [], "calls": {}}
+            write_json(path / "results.json", answers)
+            write_json(path / "events.json", events)
+            write_json(path / "case.json", data)
+            return answers, events
+
+        monkeypatch.setattr(session, "replay", replay)
         session.grade(root, name)
         write_json(
             session.grade_path(root, name).with_name("methods.json"),
@@ -117,6 +121,11 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
     result = calibrate.evaluate([root])
     assert result["action"] == "continue" and result["sigma"] == 0.25
     assert result["rounds"][0]["reviews"] == 40
+    report = audit(root)
+    assert report["noiseless_verified"] == report["distinct_chambers"] == 40
+    assert sum(report["truth_rank_counts"].values()) == 40
+    assert report["truth_rank_counts"][1] <= report["truth_in_95pct_set"] <= 40
+    assert set(report["attempt_choices"]) == {"best_and_true", "other_and_true"}
     with pytest.raises(ValueError):
         calibrate.evaluate([root, root])
     (root / "review-2" / "READ.md").write_text("changed")
