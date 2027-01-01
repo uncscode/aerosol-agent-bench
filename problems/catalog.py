@@ -54,10 +54,28 @@ def packets(seed):
     return blocks
 
 
-def matrix(seed, *, multistep=False, astra_only=False):
+def matrix(seed, *, multistep=False, astra_only=False, sigma=None, calibration=False):
     blocks = packets(seed)
+    if sigma is not None:
+        from .discovery import NOISE
+
+        if not (astra_only and multistep and type(sigma) is float and sigma in NOISE):
+            raise ValueError("Use the Astra multistep design and a supported log SD")
+    if calibration:
+        if sigma is None:
+            raise ValueError("Calibration requires a noise level")
+        # Two disjoint ten-problem samples. Both cover every scientific bank.
+        rng = Random(f"calibration:{seed}")
+        seeds = {k: v for block in blocks.values() for k, v in block.items()}
+        samples = [rng.sample(IDS[i::5], 4) for i in range(5)]
+        blocks = {}
+        for i in (0, 1):
+            keys = [k for sample in samples for k in sample[2 * i : 2 * i + 2]]
+            rng.shuffle(keys)
+            blocks[str(i + 1)] = {k: seeds[k] for k in keys}
     return {
         f"{model}-{arm}-{block}": {
+            **({"sigma": sigma} if sigma is not None else {}),
             "multistep": multistep,
             "model": model,
             "arm": arm,
@@ -65,7 +83,7 @@ def matrix(seed, *, multistep=False, astra_only=False):
             "problems": problems,
         }
         for model in (("astra",) if astra_only else TARGETS)
-        for arm in ARMS
+        for arm in (("open",) if calibration else ARMS)
         for block, problems in blocks.items()
     }
 
@@ -74,4 +92,13 @@ def packet(run, i):
     rows, truth = {}, {}
     for key, seeds in run["problems"].items():
         rows[key], truth[key] = assignment(key, seeds[i], multistep=run["multistep"])
+        if "sigma" in run:
+            from .discovery import extend
+
+            inputs, targets = extend(key, seeds[i], truth[key], run["sigma"])
+            if targets.keys() & truth[key].keys() or "chamber" in rows[key]["inputs"]:
+                raise ValueError("Discovery field collision")
+            rows[key]["inputs"]["chamber"] = inputs
+            truth[key].update(targets)
+            rows[key]["outputs"] = sorted(truth[key])
     return rows, truth

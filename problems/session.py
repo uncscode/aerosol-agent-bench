@@ -16,6 +16,7 @@ from studies import TARGETS
 from studies.panel import verify_record
 
 from .catalog import matrix, packet
+from .inference import EXPERIMENT, RUBRIC, components
 from .methods import attribution
 from .verify import RUNNER, close
 
@@ -55,7 +56,7 @@ Restating the baseline or the computed answer alone earns none of these points.
 """
 
 
-def prompt(folder, arm, multistep=False):
+def prompt(folder, arm, multistep=False, sigma=None):
     rule = "Use only the standard library, NumPy and SciPy. Implement the physics yourself."
     if arm == "open":
         rule = "Choose any installed package or implement the physics yourself."
@@ -65,16 +66,17 @@ def prompt(folder, arm, multistep=False):
             "native capabilities wherever relevant. Where unavailable, solve with general "
             "Python and state the limitation. Standard library, NumPy and SciPy are allowed."
         )
-    return (
-        (HERE / "brief.md")
-        .read_text()
-        .format(
-            folder=folder,
-            peers=PEERS,
-            python=sys.executable,
-            runner=RUNNER,
-            condition=rule + (CHAIN if multistep else ""),
-        )
+    brief = (HERE / "brief.md").read_text()
+    instructions = (
+        EXPERIMENT if sigma is not None else (HERE / "standard.md").read_text()
+    )
+    return brief.format(
+        instructions=instructions,
+        folder=folder,
+        peers=PEERS,
+        python=sys.executable,
+        runner=RUNNER,
+        condition=rule + (CHAIN if multistep and sigma is None else ""),
     )
 
 
@@ -107,12 +109,16 @@ def fingerprints():
     }
 
 
-def prepare(root, seed, *, multistep=False, astra_only=False):
+def prepare(
+    root, seed, *, multistep=False, astra_only=False, sigma=None, calibration=False
+):
     if root.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("Use a private directory")
-    qualify()
     options = {"multistep": multistep, "astra_only": astra_only}
+    if sigma is not None or calibration:
+        options.update(sigma=sigma, calibration=calibration)
     runs = matrix(seed, **options)
+    qualify()
     cfg = {"options": options, "seed": seed, "runs": runs, "version": fingerprints()}
     root.mkdir(parents=True, mode=0o700)
     for name, run in runs.items():
@@ -120,7 +126,7 @@ def prepare(root, seed, *, multistep=False, astra_only=False):
         path.mkdir()
         data, _ = packet(run, 0)
         write_json(path / "case.json", data)
-        (path / "TASK.md").write_text(prompt(path, run["arm"], multistep))
+        (path / "TASK.md").write_text(prompt(path, run["arm"], multistep, sigma))
     write_json(root / "plan.json", cfg)
 
 
@@ -192,7 +198,7 @@ def grade(root, name, execute=True):
     if status == "scored":
         try:
             if (folder / "TASK.md").read_text() != prompt(
-                folder, arm, run["multistep"]
+                folder, arm, run["multistep"], run.get("sigma")
             ) or read_json(folder / "case.json") != packet(run, 0)[0]:
                 raise ValueError("Changed assignment")
             submitted = read_json(folder / "results.json")
@@ -250,7 +256,9 @@ def grade(root, name, execute=True):
         )
         science = 2 * (accuracy(a, truth) + accuracy(c, variant[key]))
         stages = {}
-        if run["multistep"]:
+        if "sigma" in run:
+            science, stages = components(a, c, truth, variant[key])
+        elif run["multistep"]:
             follow = set(followups[key])
             for label, fields in (
                 ("baseline", truth.keys() - follow),
@@ -271,7 +279,9 @@ def grade(root, name, execute=True):
             "stages": stages,
             "science": science,
             "reproducibility": int(repro),
-            "efficiency": efficiency(elapsed) if repro and science == 4 else 0,
+            "efficiency": efficiency(elapsed)
+            if repro and science == 4 and "sigma" not in run
+            else 0,
             "calls": calls if repro else [],
             "review": bool(a and isinstance(report, str) and report.strip()),
         }
@@ -351,13 +361,18 @@ def blind(root, block):
         papers[paper] = row
         ids[paper] = [name, key]
     dest.mkdir()
-    (dest / "READ.md").write_text(
-        REVIEW + (CHAIN_REVIEW if next(iter(runs.values()))["multistep"] else "")
+    first = next(iter(runs.values()))
+    rubric = (
+        RUBRIC
+        if "sigma" in first
+        else REVIEW + (CHAIN_REVIEW if first["multistep"] else "")
     )
+    (dest / "READ.md").write_text(rubric)
     write_json(dest / "papers.json", papers)
     write_json(
         root / f"key-{block}.json",
         {
+            "rubric": digest(dest / "READ.md"),
             "grades": seal,
             "papers": digest(dest / "papers.json"),
             "ids": ids,
@@ -380,8 +395,10 @@ def summary(root):
         seen.add(record["thread"])
         return record
 
-    for block in "12345":
+    for block in sorted({run["block"] for run in runs.values()}):
         info = read_json(root / f"key-{block}.json")
+        if info["rubric"] != digest(root / f"review-{block}" / "READ.md"):
+            raise ValueError("Changed review rubric")
         if digest(root / f"review-{block}" / "papers.json") != info["papers"]:
             raise ValueError("Changed review packets")
         if info["grades"] != {
@@ -425,11 +442,18 @@ def summary(root):
             votes = ratings.get((name, k), [])
             if len(votes) != (2 if row["review"] else 0):
                 raise ValueError("Unmatched ratings")
-            score = 1.25 * (
-                row["science"] + sum(votes) + row["reproducibility"] + row["efficiency"]
-            )
+            if "sigma" in run:
+                score = row["science"] + 0.75 * sum(votes) + row["reproducibility"]
+            else:
+                score = 1.25 * (
+                    row["science"]
+                    + sum(votes)
+                    + row["reproducibility"]
+                    + row["efficiency"]
+                )
             results.append(
                 {
+                    **({"sigma": run["sigma"]} if "sigma" in run else {}),
                     "model": run["model"],
                     "arm": run["arm"],
                     "id": k,

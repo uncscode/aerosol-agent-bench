@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from aeroagentbench.evaluation import ROOT, read_json, write_json
@@ -12,7 +13,26 @@ from problems.session import summary
 from studies import MODELS
 
 
-def render(records, *, unavailable=None, astra_only=False):
+def _variant(record):
+    """Identify the rubric before discarding diagnostics for unmeasured rows."""
+    stages = record.get("stages", {})
+    sigma = record.get("sigma")
+    if sigma is not None:
+        if type(sigma) not in (float, int) or not 0 < sigma < math.inf:
+            raise ValueError("Invalid log noise standard deviation")
+        fields = {"deterministic", "pair", "forecast"}
+    else:
+        fields = {"baseline", "followup"} if stages else set()
+    if (
+        not isinstance(stages, dict)
+        or stages.keys() != fields
+        or any(type(x) not in (int, float) or not 0 <= x <= 1 for x in stages.values())
+    ):
+        raise ValueError("Invalid stage diagnostics for this study")
+    return bool(stages), sigma
+
+
+def render(records, *, unavailable=None, astra_only=False, recovery=None):
     """Require complete scores unless an explicit provider outage is supplied.
 
     A provisional view keeps all planned sessions visible. The final CLI
@@ -52,9 +72,12 @@ def render(records, *, unavailable=None, astra_only=False):
         or {(r["model"], r["arm"], r["id"]) for r in records} != expected
     ):
         raise ValueError("Expected exactly one result per model, condition and problem")
-    variants = {bool(r.get("stages")) for r in records if r["score"] is not None}
+    variants = {_variant(r) for r in records if r["score"] is not None}
     if len(variants) > 1:
-        raise ValueError("Cannot combine baseline and multistep studies")
+        raise ValueError("Cannot combine study variants or noise levels")
+    multistep, sigma = next(iter(variants), (False, None))
+    if recovery is not None and (sigma is None or unavailable):
+        raise ValueError("Recovery audit requires a complete discovery study")
     rows = []
     for r in records:
         if r["block"] != str((int(r["id"]) - 1) // 10 + 1):
@@ -89,7 +112,9 @@ def render(records, *, unavailable=None, astra_only=False):
             rows[-1].update(packages=r.get("packages", []), calls=r.get("calls", []))
     data = {
         "models": models,
-        "multistep": True in variants,
+        "multistep": multistep,
+        "sigma": sigma,
+        "recovery": recovery,
         "conditions": ARMS,
         "methods": LABELS,
         "rows": rows,
@@ -122,9 +147,15 @@ def main():
     if root.is_relative_to(ROOT.resolve()):
         parser.error("Use a private root")
     records = summary(root)
-    page = render(
-        records, astra_only=read_json(root / "plan.json")["options"]["astra_only"]
-    )
+    options = read_json(root / "plan.json")["options"]
+    if options.get("calibration"):
+        parser.error("Use problems.calibrate for calibration rounds")
+    recovery = None
+    if options.get("sigma") is not None:
+        from .recoverability import audit
+
+        recovery = audit(root, records=records)
+    page = render(records, astra_only=options["astra_only"], recovery=recovery)
     target = root / "summary.json"
     if target.exists():
         if read_json(target) != records:
