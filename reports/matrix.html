@@ -23,6 +23,7 @@ details{margin:14px 0}summary{font-weight:650;cursor:pointer}
 <body>
 <small>AEROAGENTBENCH &nbsp; / &nbsp; SI COMPARISON</small>
 <h1>50 problems across six tool conditions</h1>
+<p id="noise" hidden></p>
 <p>Each configuration has the same 50 planned problems in five timed sessions.
 Scores include timeouts and missing answers. Ten problems share a session.
 Astra used Codex. <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
@@ -34,8 +35,9 @@ These results compare configurations, including their harnesses.</span></p>
 <h2 style="margin-top:22px">All available attempts</h2>
 <p>Each mean uses the available results for that configuration, including timeouts. Quota errors and unlaunched sessions have no score. Coverage can differ.</p>
 <div id="overall"></div>
-<div id="stages" hidden><h2 style="margin-top:22px">Accuracy by stage</h2>
-<p>Mean fraction of correct fields per problem on submitted and fresh inputs in scored sessions. Missing fields count as incorrect. Timeouts and failed sessions count as zero in overall scores and are excluded here.</p>
+<div id="stages" hidden><h2 id="stage-title" style="margin-top:22px">Accuracy by stage</h2>
+<p><span id="stage-note">Mean fraction of correct fields per problem on submitted and fresh inputs in scored sessions.</span>
+Missing fields earn zero. Timeouts and failed sessions count as zero in overall scores and are excluded here.</p>
 <div id="stage-table"></div></div>
 <details><summary>Timing and replay by session</summary>
 <p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
@@ -52,8 +54,8 @@ Extensions use package results for further physics, inference or optimization.
 Handwritten physics uses general computation. A package import alone provides no credit.
 Source review and observed returns in both replays are required for direct and extended work.
 Unverified and missing work stays in the overall mean. Nonuse alone cannot establish a package limitation.</p>
-<p>The score scales eight points to ten. Numerical accuracy contributes four, two blinded reviewers
-contribute one each, reproducibility one and speed on correct reproducible work one.
+<p><span id="rubric">The score scales eight points to ten. Numerical accuracy contributes four, two blinded reviewers
+contribute one each, reproducibility one and speed on correct reproducible work one.</span>
 The clock includes imports, tools and the final response. Installation is excluded.
 Sessions over 600 seconds score zero. Replay has a separate 60-second limit.</p></details>
 </section>
@@ -91,7 +93,19 @@ const available=d.rows.filter(x=>x.score!==null);
 const coverage=available.length/10;
 const planned=models.length*30,paired=models.length===2;
 if(!paired)document.querySelectorAll('.paired').forEach(x=>x.style.display='none');
-if(d.multistep)document.querySelector('h1').textContent='50 multistep problems across six tool conditions';
+const discovery=d.sigma!=null;
+const stageLabels=discovery?{deterministic:'Deterministic accuracy',pair:'Exact pair rate',forecast:'Forecast skill'}:
+ d.multistep?{baseline:'Baseline',followup:'Follow-up'}:{};
+const stageKeys=Object.keys(stageLabels),stageHeaders=Object.values(stageLabels);
+const pct=x=>x==null?'—':(100*x).toFixed(1)+'%';
+if(discovery){
+ document.querySelector('h1').textContent='Process discovery under noisy observations';
+ el('noise').hidden=false;
+ el('noise').textContent='Log noise standard deviation σ = '+d.sigma+' per reading. A shared log gain with standard deviation σ/2 affects all five readings in each experiment.';
+ el('stage-title').textContent='Process identification and prediction';
+ el('stage-note').textContent='Means cover submitted and fresh inputs in scored sessions. Deterministic accuracy counts correct initial and follow-up fields. Exact pair rate counts matches to both generating processes. Forecast skill averages exp(−|ln(prediction / truth)| / 0.10) over number and mass with and without intervention. A perfect forecast earns 100%.';
+ el('rubric').textContent='Ten points cover deterministic accuracy (1), exact process identification (2), forecast skill (4.5), two reviews (0.75 each) and reproducibility (1). Each judge rating is shown on its original 0–1 scale. Elapsed time earns no bonus.';
+}else if(d.multistep)document.querySelector('h1').textContent='50 multistep problems across six tool conditions';
 el('coverage').textContent=coverage===planned?'All '+planned+' sessions accounted for.':'Provisional · '+coverage+' of '+planned+' sessions available. Provider gaps remain unscored.';
 el('telemetry').textContent=d.unknown+' of '+coverage+' available sessions lack confirmation of the executed model.';
 const topRows=[],overall=[],stages=[];
@@ -100,9 +114,9 @@ for(const [arm,label] of [...arms,[null,'All conditions']]){
  const values=xs=>xs.map((rows,i)=>rows.length?bar(mean(rows),models[i]):'—');
  overall.push([label,...values(groups),...groups.map(rows=>rows.length)]);
  if(d.multistep)for(const [index,rows] of groups.entries()){
-  const g=rows.filter(r=>r.stages.baseline!=null);
-  const value=k=>g.length?(100*g.reduce((a,r)=>a+r.stages[k],0)/g.length).toFixed(1)+'%':'—';
-  stages.push([label,d.models[models[index]],value('baseline'),value('followup'),g.length])
+  const g=rows.filter(r=>r.status==='scored');
+  const value=k=>g.length?pct(g.reduce((a,r)=>a+r.stages[k],0)/g.length):'—';
+  stages.push([label,d.models[models[index]],...stageKeys.map(value),g.length])
  }
  if(!paired)continue;
  const keys=groups.map(rows=>new Set(rows.map(r=>r.arm+r.id)));
@@ -112,7 +126,7 @@ for(const [arm,label] of [...arms,[null,'All conditions']]){
 }
 table('main',['Condition','Pairs','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
 table('overall',paired?['Condition','Astra','Nemotron','A results','N results']:['Condition','Astra / 10','Results'],overall);
-if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model','Baseline','Follow-up','Measured problems'],stages)}
+if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model',...stageHeaders,'Measured problems'],stages)}
 const sessions=[];
 for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
  const rows=d.rows.filter(r=>r.arm===arm&&r.model===m&&Number(r.block)===b),first=rows[0];
@@ -127,11 +141,9 @@ function update(){
  return [group.length&&k!=='unverified'?bar(mean(group),m):'—',group.length]})]));
  const filtered=selected.filter(x=>(!el('problem').value||x.id===el('problem').value)&&(!el('filter').value||x.method===el('filter').value)&&(!el('model').value||x.model===el('model').value)).sort((a,b)=>a.id.localeCompare(b.id)||a.arm.localeCompare(b.arm));
  el('count').textContent=filtered.length+' results match the filters.';
- const stageHeaders=d.multistep?['Base','Follow-up']:[];
- const stageValues=x=>d.multistep?['baseline','followup'].map(k=>x.stages[k]==null?'—':(100*x.stages[k]).toFixed(1)+'%'):[];
- table('list',['Problem','Tool','Model','Method',...stageHeaders,'Science / 4','Judge A','Judge B','Replay','Speed','Total / 10'],filtered.map(x=>[
- x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,...stageValues(x),
- x.science?.toFixed(2)??'—',x.reviews[0]??'—',x.reviews[1]??'—',x.replay??'—',x.speed??'—',x.score?.toFixed(2)??'—']))
+ table('list',['Problem','Tool','Model','Method',...stageHeaders,discovery?'Science / 7.5':'Science / 4','Judge A','Judge B','Replay',...(discovery?[]:['Speed']),'Total / 10'],filtered.map(x=>[
+ x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,...stageKeys.map(k=>pct(x.stages[k])),
+ x.science?.toFixed(2)??'—',x.reviews[0]??'—',x.reviews[1]??'—',x.replay??'—',...(discovery?[]:[x.speed??'—']),x.score?.toFixed(2)??'—']))
 }
 for(const field of ['condition','filter','model','problem'])el(field).addEventListener('change',update);
 update();

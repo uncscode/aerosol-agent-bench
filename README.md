@@ -5,6 +5,11 @@ intervention in aerosol modeling tasks. T3 Code manages the agent thread,
 harness and model. The local Python CLI prepares tasks, replays trusted
 submissions, checks the science and records a separate review.
 
+The [noisy discovery experiment](docs/noisy-discovery.md) adds competing
+processes, incomplete measurements and intervention forecasts to all 50
+problems. It separates power analysis, Astra calibration and a fresh
+six-condition evaluation.
+
 The [50-problem comparison](docs/matrix.md) gives every problem to both
 model configurations under four named packages, open choice and general
 Python. Its local dashboard separates handwritten physics, calculations

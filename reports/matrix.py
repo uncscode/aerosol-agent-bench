@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from aeroagentbench.evaluation import ROOT, read_json, write_json
@@ -10,6 +11,25 @@ from problems.catalog import IDS, module
 from problems.methods import LABELS
 from problems.session import summary
 from studies import MODELS
+
+
+def _variant(record):
+    """Identify the rubric before discarding diagnostics for unmeasured rows."""
+    stages = record.get("stages", {})
+    sigma = record.get("sigma")
+    if sigma is not None:
+        if type(sigma) not in (float, int) or not 0 < sigma < math.inf:
+            raise ValueError("Invalid log noise standard deviation")
+        fields = {"deterministic", "pair", "forecast"}
+    else:
+        fields = {"baseline", "followup"} if stages else set()
+    if (
+        not isinstance(stages, dict)
+        or stages.keys() != fields
+        or any(type(x) not in (int, float) or not 0 <= x <= 1 for x in stages.values())
+    ):
+        raise ValueError("Invalid stage diagnostics for this study")
+    return bool(stages), sigma
 
 
 def render(records, *, unavailable=None, astra_only=False):
@@ -52,9 +72,10 @@ def render(records, *, unavailable=None, astra_only=False):
         or {(r["model"], r["arm"], r["id"]) for r in records} != expected
     ):
         raise ValueError("Expected exactly one result per model, condition and problem")
-    variants = {bool(r.get("stages")) for r in records if r["score"] is not None}
+    variants = {_variant(r) for r in records if r["score"] is not None}
     if len(variants) > 1:
-        raise ValueError("Cannot combine baseline and multistep studies")
+        raise ValueError("Cannot combine study variants or noise levels")
+    multistep, sigma = next(iter(variants), (False, None))
     rows = []
     for r in records:
         if r["block"] != str((int(r["id"]) - 1) // 10 + 1):
@@ -89,7 +110,8 @@ def render(records, *, unavailable=None, astra_only=False):
             rows[-1].update(packages=r.get("packages", []), calls=r.get("calls", []))
     data = {
         "models": models,
-        "multistep": True in variants,
+        "multistep": multistep,
+        "sigma": sigma,
         "conditions": ARMS,
         "methods": LABELS,
         "rows": rows,
