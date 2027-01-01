@@ -59,9 +59,9 @@ def check_route(chamber, anchor, truth):
         raise ValueError("Noiseless reconstruction failed")
 
 
-def audit(root, order=48):
+def audit(root, order=48, *, records=None):
     """Read completed, sealed studies. Keep answers and per-case ranks private."""
-    rows = summary(root)
+    rows = summary(root) if records is None else records
     runs = plan(root)
     grid = quadrature(order)
     by_id = {}

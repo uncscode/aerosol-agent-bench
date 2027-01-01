@@ -75,3 +75,22 @@ def test_discovery_requires_all_three_diagnostics(records):
     del records[0]["stages"]["pair"]
     with pytest.raises(ValueError, match="diagnostics"):
         render(records, astra_only=True)
+
+
+def test_audit_only_displays_for_complete_discovery(records):
+    audit = {
+        "distinct_chambers": 100,
+        "noiseless_verified": 100,
+        "truth_in_95pct_set": 96,
+        "truth_rank_counts": {1: 57, 2: 43},
+        "attempt_choices": {"best_and_true": 342, "best_but_misled": 258},
+    }
+    html = render(records, astra_only=True, recovery=audit)
+    payload = json.loads(html.split('id="data">')[1].split("</script>")[0])
+    assert payload["recovery"]["truth_rank_counts"]["1"] == 57
+    assert "True pair in the 95% credible set" in html
+    for row in records:
+        del row["sigma"]
+        row["stages"] = {}
+    with pytest.raises(ValueError, match="Recovery audit"):
+        render(records, astra_only=True, recovery=audit)

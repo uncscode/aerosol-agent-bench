@@ -39,6 +39,13 @@ These results compare configurations, including their harnesses.</span></p>
 <p><span id="stage-note">Mean fraction of correct fields per problem on submitted and fresh inputs in scored sessions.</span>
 Missing fields earn zero. Timeouts and failed sessions count as zero in overall scores and are excluded here.</p>
 <div id="stage-table"></div></div>
+<div id="recovery" hidden>
+<h2 style="margin-top:22px">When measurements favor a different pair</h2>
+<p id="route-note"></p>
+<div id="route-table"></div>
+<p id="choice-note"></p>
+<p>The reference ranks all six pairs using the given rate priors, shared gain and the correct starting dose. An agent must compute the dose. A well-supported choice can still be wrong. These diagnostics leave scores unchanged.</p>
+</div>
 <details><summary>Timing and replay by session</summary>
 <p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
 A dash indicates missing timing. Late sessions score zero and do not measure numerical accuracy.</p>
@@ -105,6 +112,17 @@ if(discovery){
  el('stage-title').textContent='Process identification and prediction';
  el('stage-note').textContent='Means cover submitted and fresh inputs in scored sessions. Deterministic accuracy counts correct initial and follow-up fields. Exact pair rate counts matches to both generating processes. Forecast skill averages exp(−|ln(prediction / truth)| / 0.10) over number and mass with and without intervention. A perfect forecast earns 100%.';
  el('rubric').textContent='Ten points cover deterministic accuracy (1), exact process identification (2), forecast skill (4.5), two reviews (0.75 each) and reproducibility (1). Each judge rating is shown on its original 0–1 scale. Elapsed time earns no bonus.';
+ if(d.recovery){
+  const r=d.recovery,c=r.attempt_choices,n=r.distinct_chambers;
+  el('recovery').hidden=false;
+  el('route-note').textContent='With exact measurements, the reference recovered both processes and all four forecasts in '+r.noiseless_verified+' of '+n+' chambers. Each original or fresh chamber counts once across all six conditions.';
+  table('route-table',['With noisy measurements','Chambers','Share'],[
+   ['True pair ranked first',r.truth_rank_counts[1]||0,pct((r.truth_rank_counts[1]||0)/n)],
+   ['True pair in the 95% credible set',r.truth_in_95pct_set,pct(r.truth_in_95pct_set/n)]
+  ]);
+  const matched=(c.best_and_true||0)+(c.best_but_misled||0);
+  el('choice-note').textContent='Across all conditions, '+matched+' of '+(2*available.length)+' decisions matched the most probable pair. Of those, '+(c.best_but_misled||0)+' differed from the generating pair. Missing or invalid decisions totaled '+(c.missing_or_invalid||0)+'.';
+ }
 }else if(d.multistep)document.querySelector('h1').textContent='50 multistep problems across six tool conditions';
 el('coverage').textContent=coverage===planned?'All '+planned+' sessions accounted for.':'Provisional · '+coverage+' of '+planned+' sessions available. Provider gaps remain unscored.';
 el('telemetry').textContent=d.unknown+' of '+coverage+' available sessions lack confirmation of the executed model.';

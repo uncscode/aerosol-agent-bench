@@ -32,7 +32,7 @@ def _variant(record):
     return bool(stages), sigma
 
 
-def render(records, *, unavailable=None, astra_only=False):
+def render(records, *, unavailable=None, astra_only=False, recovery=None):
     """Require complete scores unless an explicit provider outage is supplied.
 
     A provisional view keeps all planned sessions visible. The final CLI
@@ -76,6 +76,8 @@ def render(records, *, unavailable=None, astra_only=False):
     if len(variants) > 1:
         raise ValueError("Cannot combine study variants or noise levels")
     multistep, sigma = next(iter(variants), (False, None))
+    if recovery is not None and (sigma is None or unavailable):
+        raise ValueError("Recovery audit requires a complete discovery study")
     rows = []
     for r in records:
         if r["block"] != str((int(r["id"]) - 1) // 10 + 1):
@@ -112,6 +114,7 @@ def render(records, *, unavailable=None, astra_only=False):
         "models": models,
         "multistep": multistep,
         "sigma": sigma,
+        "recovery": recovery,
         "conditions": ARMS,
         "methods": LABELS,
         "rows": rows,
@@ -144,9 +147,15 @@ def main():
     if root.is_relative_to(ROOT.resolve()):
         parser.error("Use a private root")
     records = summary(root)
-    page = render(
-        records, astra_only=read_json(root / "plan.json")["options"]["astra_only"]
-    )
+    options = read_json(root / "plan.json")["options"]
+    if options.get("calibration"):
+        parser.error("Use problems.calibrate for calibration rounds")
+    recovery = None
+    if options.get("sigma") is not None:
+        from .recoverability import audit
+
+        recovery = audit(root, records=records)
+    page = render(records, astra_only=options["astra_only"], recovery=recovery)
     target = root / "summary.json"
     if target.exists():
         if read_json(target) != records:
