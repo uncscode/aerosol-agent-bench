@@ -5,11 +5,12 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from aeroagentbench.evaluation import read_json
+from aeroagentbench.evaluation import digest, read_json
 
+from .catalog import packet
 from .discovery import NOISE
 from .power import power
-from .session import summary
+from .session import grade_path, summary
 
 LOW, HIGH = 4.5, 5.5
 START = min(NOISE, key=lambda sigma: abs(power(sigma) - 0.5))
@@ -25,6 +26,35 @@ def decision(sigma, score, tried):
     if NOISE[index] in tried:
         return "bracket", None
     return "continue", NOISE[index]
+
+
+def replayed(root, name, run):
+    """A submitted answer may have partial credit even when replay was skipped."""
+    path = grade_path(root, name)
+    grade = read_json(path)
+    if (
+        grade["errors"]
+        or grade["status"] != "scored"
+        or not any(case["reproducibility"] for case in grade["cases"].values())
+    ):
+        return False
+    for index in (0, 1):
+        folder = path.parent / str(index)
+        try:
+            results = read_json(folder / "results.json")
+            events = read_json(folder / "events.json")
+            if (
+                not isinstance(results, dict)
+                or not results.keys() & run["problems"].keys()
+                or not isinstance(events, dict)
+                or not isinstance(events.get("calls"), dict)
+                or digest(folder / "solution.py") != grade["files"]["solution.py"]
+                or read_json(folder / "case.json") != packet(run, index)[0]
+            ):
+                return False
+        except (OSError, ValueError, RecursionError):
+            return False
+    return True
 
 
 def evaluate(roots):
@@ -72,7 +102,9 @@ def evaluate(roots):
         )
         tried.add(sigma)
         action, sigma = decision(sigma, score, tried)
-        if len(measured) != len(rows):
+        if len(measured) != len(rows) or not all(
+            replayed(root, name, run) for name, run in cfg["runs"].items()
+        ):
             action, sigma = "inspect incomplete sessions", None
     return {"rounds": history, "action": action, "sigma": sigma}
 

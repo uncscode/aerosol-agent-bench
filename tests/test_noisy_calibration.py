@@ -53,7 +53,8 @@ def test_realized_pair_and_prediction_credit():
     assert inference.skill(-1, 1) == 0
 
 
-def test_calibration_to_panel(tmp_path, monkeypatch):
+@pytest.mark.parametrize("execute", [True, False])
+def test_calibration_to_panel(tmp_path, monkeypatch, execute):
     root = tmp_path / "chamber"
     monkeypatch.setattr(session, "qualify", lambda: None)
     monkeypatch.setattr(session, "fingerprints", dict)
@@ -92,6 +93,7 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
 
         def replay(path, folder, data, run=run):
             path.mkdir()
+            (path / "solution.py").write_bytes((folder / "solution.py").read_bytes())
             answers = catalog.packet(run, int(path.name))[1]
             events = {"imports": [], "calls": {}}
             write_json(path / "results.json", answers)
@@ -100,7 +102,7 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
             return answers, events
 
         monkeypatch.setattr(session, "replay", replay)
-        session.grade(root, name)
+        session.grade(root, name, execute=execute)
         write_json(
             session.grade_path(root, name).with_name("methods.json"),
             {k: ["hand", "fixture"] for k in answers},
@@ -115,6 +117,12 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
                 root / panel / "ratings.json", {k: [1.0, "evidence"] for k in papers}
             )
     values = session.summary(root)
+    if not execute:
+        assert all(r["score"] == 5.25 and not r["replay"] for r in values)
+        result = calibrate.evaluate([root])
+        assert result["action"] == "inspect incomplete sessions"
+        assert result["sigma"] is None
+        return
     assert len(values) == 20 and all(
         r["score"] == 10 and not r["speed"] for r in values
     )
@@ -128,6 +136,12 @@ def test_calibration_to_panel(tmp_path, monkeypatch):
     assert set(report["attempt_choices"]) == {"best_and_true", "other_and_true"}
     with pytest.raises(ValueError):
         calibrate.evaluate([root, root])
+    for i in ("0", "1"):
+        target = root / "grades" / name / i / "results.json"
+        target.rename(target.with_suffix(".bak"))
+        held = calibrate.evaluate([root])
+        assert held["action"] == "inspect incomplete sessions" and held["sigma"] is None
+        target.with_suffix(".bak").rename(target)
     (root / "review-2" / "READ.md").write_text("changed")
     with pytest.raises(ValueError, match="rubric"):
         session.summary(root)
