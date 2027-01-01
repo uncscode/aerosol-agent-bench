@@ -1,0 +1,63 @@
+<section id="open-choice">
+<style>
+#oc-who[hidden]{display:none}#open-choice .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#open-choice .audit{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));margin:15px 0}
+#open-choice .audit button{background:#f6f9fb;border:1px solid #d5e1e7;border-radius:9px;color:#18354b;text-align:left;cursor:pointer;font:inherit;padding:12px}
+#open-choice .audit button[aria-pressed=true]{border-color:#12786e;background:#e6f6f3}
+#open-choice .audit button b{display:block;font-size:22px}
+#open-choice .audit button span{display:block;height:5px;border-radius:3px;background:#12786e;margin-top:7px}
+#open-choice .scroll{max-height:425px;overflow:auto}
+#open-choice td:first-child{min-width:210px;white-space:normal}
+#open-choice th{position:sticky;top:0;background:#f3f7fa}
+#open-choice details{margin:0;white-space:normal;text-align:left;min-width:140px}
+#open-choice summary{cursor:pointer}
+#open-choice code{display:block;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;min-width:260px;padding:8px;font-size:12px;color:#244f61}
+</style>
+<h2>Open choice · Which packages contributed?</h2>
+<p>Counts use source review and successful returns in both replays. A problem can count toward several packages. Expand a row to inspect observed functions, including helpers that may not have affected the answer.</p>
+<div class="pick">
+<label id="oc-who">Model <select id="oc-model"></select></label>
+<label>Show <select id="oc-filter"><option value="">All problems</option><option value="multi">Multiple packages</option><option value="hand">Handwritten only</option><option value="unverified">Unverified or missing</option></select></label>
+</div>
+<div class="audit" id="oc-buttons"></div><p id="oc-count"></p>
+<div class="scroll"><table><thead><tr><th>Problem</th><th>Contributing packages</th><th>Method</th><th>Score / 10</th><th>Replay evidence</th></tr></thead><tbody id="oc-rows"></tbody></table></div>
+<script>
+function showOpenChoice(data) {
+ const get=id=>document.getElementById('oc-'+id), filter=get('filter'),model=get('model');
+ const labels={direct:'Direct',extension:'Extension',hand:'Handwritten',unverified:'Unverified'};
+ const packages=Object.keys(data.conditions).filter(k=>!['general','open'].includes(k));
+ for(const key of packages)filter.add(new Option(data.conditions[key],key));
+ for(const [key,label] of Object.entries(data.models))model.add(new Option(label,key));
+ get('who').hidden=model.length===1;
+ function redraw(){
+   const all=data.rows.filter(r=>r.arm==='open'&&r.model===model.value&&r.score!==null).sort((a,b)=>a.id.localeCompare(b.id));
+   const selected=filter.value;
+   const matches=(r,k)=>k==='multi'?r.packages.length>1:r.method===k||r.packages.includes(k);
+   const rows=all.filter(r=>!selected||matches(r,selected));
+   get('buttons').replaceChildren();
+   for(const key of packages){
+    const n=all.filter(r=>matches(r,key)).length;
+    const btn=document.createElement('button'),num=document.createElement('b'),bar=document.createElement('span');
+    btn.type='button';btn.setAttribute('aria-pressed',String(selected===key));num.textContent=n+' / '+all.length;
+    bar.style.width=(n/Math.max(1,all.length)*100)+'%';
+    btn.append(data.conditions[key],num,bar);btn.onclick=()=>{filter.value=selected===key?'':key;redraw()};get('buttons').append(btn);
+   }
+   const count=k=>all.filter(r=>matches(r,k)).length;
+   get('count').textContent=all.filter(r=>r.packages.length).length+' with verified package use · '+count('multi')+' mixed · '+count('hand')+' handwritten · '+count('unverified')+' unverified or missing. Showing '+rows.length+' results.';
+   const body=get('rows');body.replaceChildren();
+   for(const r of rows){
+    const tr=body.insertRow();
+    const names=r.packages.map(k=>data.conditions[k]).join(' + ');
+    for(const s of [r.id+' · '+data.titles[r.id],names||(r.method==='hand'?'None':'Unverified'),labels[r.method],r.score.toFixed(2)])tr.insertCell().textContent=s;
+    const cell=tr.insertCell();
+    if(r.calls.length){
+     const details=document.createElement('details'),title=document.createElement('summary'),code=document.createElement('code');
+     title.textContent=r.calls.length+' observed';code.textContent=r.calls.join('\n');
+     details.append(title,code);cell.append(details)
+    }else cell.textContent=r.replay?'No matched calls':'Unavailable · replay unverified';
+   }
+   body.parentNode.parentNode.scrollTop=0;
+ }
+ filter.onchange=model.onchange=redraw;redraw();
+}
+</script></section>

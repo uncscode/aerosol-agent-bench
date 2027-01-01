@@ -25,15 +25,18 @@ details{margin:14px 0}summary{font-weight:650;cursor:pointer}
 <h1>50 problems across six tool conditions</h1>
 <p>Each configuration has the same 50 planned problems in five timed sessions.
 Scores include timeouts and missing answers. Ten problems share a session.
-Astra used Codex. Nemotron 3.5 Lightning Free was requested via OpenCode.
-These results compare configurations, including their harnesses.</p>
+Astra used Codex. <span class="paired">Nemotron 3.5 Lightning Free was requested via OpenCode.
+These results compare configurations, including their harnesses.</span></p>
 <strong id="coverage"></strong><p id="telemetry"></p>
-<section><h2>Matched scores</h2>
+<section><div class="paired"><h2>Matched scores</h2>
 <p>Means out of 10 on the same problems available for both configurations in each condition. Each matched pair has equal weight. Timeout counts refer to paired sessions.</p>
-<div id="main"></div>
+<div id="main"></div></div>
 <h2 style="margin-top:22px">All available attempts</h2>
 <p>Each mean uses the available results for that configuration, including timeouts. Quota errors and unlaunched sessions have no score. Coverage can differ.</p>
 <div id="overall"></div>
+<div id="stages" hidden><h2 style="margin-top:22px">Accuracy by stage</h2>
+<p>Mean fraction of correct fields per problem on submitted and fresh inputs in scored sessions. Missing fields count as incorrect. Timeouts and failed sessions count as zero in overall scores and are excluded here.</p>
+<div id="stage-table"></div></div>
 <details><summary>Timing and replay by session</summary>
 <p>Seconds include the entire T3 turn after installation. Each row covers ten problems.
 A dash indicates missing timing. Late sessions score zero and do not measure numerical accuracy.</p>
@@ -54,16 +57,18 @@ contribute one each, reproducibility one and speed on correct reproducible work 
 The clock includes imports, tools and the final response. Installation is excluded.
 Sessions over 600 seconds score zero. Replay has a separate 60-second limit.</p></details>
 </section>
+__OPEN_CHOICE__
 <section><h2>Problem results</h2>
 <label>Problem <select id="problem"><option value="">All problems</option></select></label>
 <label>Method <select id="filter"><option value="">All methods</option></select></label>
-<label>Configuration <select id="model"><option value="">Both models</option></select></label>
+<label class="paired">Configuration <select id="model"><option value="">Both models</option></select></label>
 <p id="count"></p><div id="list"></div></section>
 <p>Local evaluation without agent isolation. Each block has one session per configuration.
 Package-specific capability claims require independent support checks.</p>
 <script type="application/json" id="data">__PAYLOAD__</script>
 <script>
 const d=JSON.parse(document.getElementById('data').textContent);
+showOpenChoice(d);
 const el=id=>document.getElementById(id);
 function options(id,labels){for(const [key,name] of Object.entries(labels))el(id).add(new Option(name,key))}
 function table(id,heads,rows){
@@ -84,20 +89,30 @@ for(const key of Object.keys(d.titles).sort())el('problem').add(new Option(key+'
 options('condition',d.conditions);options('filter',d.methods);options('model',d.models);
 const available=d.rows.filter(x=>x.score!==null);
 const coverage=available.length/10;
-el('coverage').textContent=coverage===60?'All 60 sessions accounted for.':'Provisional · '+coverage+' of 60 sessions available. Provider gaps remain unscored.';
+const planned=models.length*30,paired=models.length===2;
+if(!paired)document.querySelectorAll('.paired').forEach(x=>x.style.display='none');
+if(d.multistep)document.querySelector('h1').textContent='50 multistep problems across six tool conditions';
+el('coverage').textContent=coverage===planned?'All '+planned+' sessions accounted for.':'Provisional · '+coverage+' of '+planned+' sessions available. Provider gaps remain unscored.';
 el('telemetry').textContent=d.unknown+' of '+coverage+' available sessions lack confirmation of the executed model.';
-const topRows=[],overall=[];
+const topRows=[],overall=[],stages=[];
 for(const [arm,label] of [...arms,[null,'All conditions']]){
  const groups=models.map(model=>available.filter(x=>x.model===model&&(!arm||x.arm===arm)));
  const values=xs=>xs.map((rows,i)=>rows.length?bar(mean(rows),models[i]):'—');
  overall.push([label,...values(groups),...groups.map(rows=>rows.length)]);
+ if(d.multistep)for(const [index,rows] of groups.entries()){
+  const g=rows.filter(r=>r.stages.baseline!=null);
+  const value=k=>g.length?(100*g.reduce((a,r)=>a+r.stages[k],0)/g.length).toFixed(1)+'%':'—';
+  stages.push([label,d.models[models[index]],value('baseline'),value('followup'),g.length])
+ }
+ if(!paired)continue;
  const keys=groups.map(rows=>new Set(rows.map(r=>r.arm+r.id)));
  const pair=groups.map((rows,i)=>rows.filter(r=>keys[1-i].has(r.arm+r.id)));
  topRows.push([label,pair[0].length,...values(pair),pair[0].length?(mean(pair[0])-mean(pair[1])).toFixed(2):'—',
  ...pair.map(x=>new Set(x.filter(r=>r.status==="timeout").map(r=>r.arm+r.block)).size)]);
 }
 table('main',['Condition','Pairs','Astra','Nemotron','A − N','A timeouts','N timeouts'],topRows);
-table('overall',['Condition','Astra','Nemotron','A results','N results'],overall);
+table('overall',paired?['Condition','Astra','Nemotron','A results','N results']:['Condition','Astra / 10','Results'],overall);
+if(d.multistep){el('stages').hidden=false;table('stage-table',['Condition','Model','Baseline','Follow-up','Measured problems'],stages)}
 const sessions=[];
 for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
  const rows=d.rows.filter(r=>r.arm===arm&&r.model===m&&Number(r.block)===b),first=rows[0];
@@ -107,13 +122,15 @@ for(const [arm,label] of arms)for(let b=1;b<=5;b++)for(const m of models){
 table('sessions',['Tool','Block','Model','Status','Elapsed (s)','Replayed','Reviewed','Mean / 10'],sessions);
 function update(){
  const selected=d.rows.filter(x=>!el('condition').value||x.arm===el('condition').value);
- table('method',['Method','Astra / 10','n','Nemotron / 10','n'],Object.entries(d.methods).map(([k,label])=>
+ table('method',['Method',...models.flatMap(m=>[d.models[m]+' / 10','n'])],Object.entries(d.methods).map(([k,label])=>
  [label,...models.flatMap(m=>{const group=selected.filter(x=>x.method===k&&x.model===m);
  return [group.length&&k!=='unverified'?bar(mean(group),m):'—',group.length]})]));
  const filtered=selected.filter(x=>(!el('problem').value||x.id===el('problem').value)&&(!el('filter').value||x.method===el('filter').value)&&(!el('model').value||x.model===el('model').value)).sort((a,b)=>a.id.localeCompare(b.id)||a.arm.localeCompare(b.arm));
  el('count').textContent=filtered.length+' results match the filters.';
- table('list',['Problem','Tool','Model','Method','Science / 4','Judge A','Judge B','Replay','Speed','Total / 10'],filtered.map(x=>[
- x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,
+ const stageHeaders=d.multistep?['Base','Follow-up']:[];
+ const stageValues=x=>d.multistep?['baseline','followup'].map(k=>x.stages[k]==null?'—':(100*x.stages[k]).toFixed(1)+'%'):[];
+ table('list',['Problem','Tool','Model','Method',...stageHeaders,'Science / 4','Judge A','Judge B','Replay','Speed','Total / 10'],filtered.map(x=>[
+ x.id+' · '+d.titles[x.id],d.conditions[x.arm],x.model==='astra'?'Astra':'Nemotron',x.status==='scored'?d.methods[x.method]:x.status,...stageValues(x),
  x.science?.toFixed(2)??'—',x.reviews[0]??'—',x.reviews[1]??'—',x.replay??'—',x.speed??'—',x.score?.toFixed(2)??'—']))
 }
 for(const field of ['condition','filter','model','problem'])el(field).addEventListener('change',update);

@@ -25,6 +25,34 @@ problem. For the four named banks it checks numerical results and observed
 native calls. For the general bank it checks finite JSON generation. New
 packets use coherent SI units and dimensionless fractions throughout.
 
+## Multistep experiments
+
+Prepare a separate plan to make all 50 problems multistep. For an Astra-only
+study, use the following command in place of baseline preparation.
+
+```bash
+dev-run light -- .venv/bin/python -m problems "$root" prepare "$seed" --multistep --astra-only
+```
+
+The two flags are independent. `--astra-only` selects 30 sessions and 300
+results across all six conditions. Without it the plan includes both model
+configurations. Only preparation accepts these options. A plan fixes the
+variant and models, and each model sees the same problems in each condition.
+
+Each multistep question retains the baseline calculation, adds observations
+or an intervention in `inputs.followup`, and lists the new output names in
+`followup_outputs`. Use the baseline result in the subsequent scientific
+analysis. Return all required scalars in the same flat answer per ID. Give
+a quantitative explanation of the link, justify the inference, check the
+prediction and discuss limitations. Each reviewer sees these requirements.
+
+Numerical points still weight the requested scalars equally within a problem.
+The dashboard separately averages the fraction correct in each stage across
+the submitted and fresh inputs. These percentages are diagnostics. Each
+problem still has equal weight in the ten-point score. Compare to the earlier
+suite as a separate experiment, since the task load per timed session changes.
+Keep original plans and their software revision for historical analyses.
+
 ## Run and grade
 
 Read the session names from plan.json. Start a fresh T3 thread per name,
@@ -68,9 +96,26 @@ allows handwritten fallback and measures end-to-end performance. For
 package-only claims first qualify equivalent observables for every package
 being compared and restrict analysis to the supported intersection.
 
+### Attribute open-choice calculations
+
+For a direct calculation or extension in open choice, include a third element
+in its method audit listing the packages whose outputs actually contributed.
+For example, use `["extension", "Fitted a cutoff and integrated the spectrum", ["particula", "pyrcel"]]`
+only if source review confirms both dependencies. The allowed keys are
+`particula`, `pysdm`, `pyrcel` and `pypartmc`. Each credited package must
+have a matching observed return for that problem on both replays. Exclude
+incidental calls. Mark ambiguous results unverified. Handwritten and
+unverified answers receive no package credit.
+
+The open-choice dashboard counts each contributing package once per problem.
+Counts can overlap. Filter for a single package, multiple packages, handwritten
+work or unverified results. Expand replay evidence to inspect matching
+function names, which may include incidental calls. Session imports alone
+are insufficient. Naming a package in the audit does not change the score.
+
 ## Independent review and local dashboard
 
-After auditing the twelve sessions in a block, use its number from 1 to 5.
+After auditing all planned sessions in a block, use its number from 1 to 5.
 
 ```bash
 dev-run light -- .venv/bin/python -m problems "$root" blind "$block"

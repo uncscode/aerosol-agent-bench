@@ -8,7 +8,10 @@ submissions, checks the science and records a separate review.
 The [50-problem comparison](docs/matrix.md) gives every problem to both
 model configurations under four named packages, open choice and general
 Python. Its local dashboard separates handwritten physics, calculations
-extending package outputs and direct package calculations.
+extending package outputs and direct package calculations. The open-choice
+view identifies contributing packages per answer and shows observed functions
+from both replays. Use the [multistep variant](docs/matrix.md#multistep-experiments)
+for linked inference and prediction with separate accuracy by stage.
 
 All new problem inputs and outputs use SI units and dimensionless fractions.
 Retain the original software revision and environment for older packets.
