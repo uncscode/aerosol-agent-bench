@@ -5,6 +5,10 @@ intervention in aerosol modeling tasks. T3 Code manages the agent thread,
 harness and model. The local Python CLI prepares tasks, replays trusted
 submissions, checks the science and records a separate review.
 
+The [ten-puzzle pilot](docs/puzzle-pilot.md) pairs Opus and Gemini Carbon
+as opposing problem designers. Astra solves the revised tasks. Two blinded
+reviews assess quantitative claims alongside original and unseen replays.
+
 The [noisy discovery experiment](docs/noisy-discovery.md) adds competing
 processes, incomplete measurements and intervention forecasts to all 50
 problems. It separates power analysis, Astra calibration and a fresh
